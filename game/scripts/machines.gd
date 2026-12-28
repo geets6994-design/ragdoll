@@ -49,15 +49,15 @@ func _physics_process(dt: float) -> void:
 				if t < 0.8: a = 0.0
 				elif t < 1.02: a = (t - 0.8) / 0.22
 				else: a = maxf(0.0, 1.0 - (t - 1.4) * 0.6)
-				bras.rotation.x = -0.2 + a * 1.75
+				bras.rotation.x = -0.02 + a * 1.19
 				if actif > 0.0:
 					passager.global_position = bras.global_transform * Vector3(0, 0.1, -3.3); passager.velocity = Vector3.ZERO
-					if a > 0.62:
+					if a > 0.76:
 						actif = 0.0
 						Sons.joue("bois_casse", passager.global_position, 0.8, 0.7)
 						tire(passager, passager.global_transform, global_basis * Vector3(0, 14.5, 15.0))
 				elif a <= 0.0: occupe = false
-			else: bras.rotation.x = -0.2
+			else: bras.rotation.x = -0.02
 		"marteau":
 			bras.rotation.x = sin(t * 1.35) * 1.15
 			var h := bras.global_transform * Vector3(0, -4.7, 0)

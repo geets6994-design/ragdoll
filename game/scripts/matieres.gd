@@ -9,7 +9,7 @@ const U := {"acier": [Color(0.13, 0.15, 0.17), 0.5, 0.7], "acier_jaune": [Color(
 	"peinture_blanche": [Color(0.72, 0.72, 0.7), 0.8, 0.0], "porte": [Color(0.16, 0.22, 0.2), 0.45, 0.3], "toile": [Color(0.32, 0.07, 0.06), 0.95, 0.0],
 	"jupe": [Color(0.05, 0.07, 0.16), 0.9, 0.0], "coin_rouge": [Color(0.5, 0.03, 0.03), 0.45, 0.0], "coin_bleu": [Color(0.03, 0.08, 0.42), 0.45, 0.0], "corde_r": [Color(0.6, 0.05, 0.04), 0.7, 0.0], "corde_b": [Color(0.78, 0.78, 0.76), 0.7, 0.0],
 	"benne": [Color(0.05, 0.16, 0.12), 0.55, 0.3], "benne_c": [Color(0.02, 0.02, 0.02), 0.6, 0.0], "noir": [Color(0.03, 0.03, 0.03), 0.8, 0.0], "toile_noire": [Color(0.02, 0.02, 0.022), 0.75, 0.0], "avion_ext": [Color(0.62, 0.65, 0.68), 0.35, 0.55], "avion_int": [Color(0.3, 0.33, 0.3), 0.6, 0.3], "sac": [Color(0.08, 0.1, 0.08), 0.85, 0.0], "sac2": [Color(0.55, 0.16, 0.06), 0.8, 0.0],
-	"fer": [Color(0.035, 0.035, 0.04), 0.42, 0.8]}
+	"alu": [Color(0.62, 0.64, 0.66), 0.38, 0.9], "neon_blanc": [Color(1, 1, 1), 0.5, 0.0], "feu_vert": [Color(0.1, 1.0, 0.3), 0.5, 0.0], "fer": [Color(0.035, 0.035, 0.04), 0.42, 0.8]}
 
 static func tex(n: String, s: String) -> Texture2D:
 	var p := "res://assets/textures/%s_%s.jpg" % [n, s]
@@ -31,6 +31,13 @@ static func verre() -> StandardMaterial3D:
 static func de(n: String) -> Material:
 	if n == "verre_toit": return verre()
 	if c.has(n): return c[n]
+	if n in ["asphalte_mouille", "trottoir_mouille"]:
+		var w := ShaderMaterial.new(); w.shader = load("res://scripts/mouille.gdshader")
+		var t0 := "asphalt_04" if n == "asphalte_mouille" else "concrete_pavement"
+		w.set_shader_parameter("couleur", tex(t0, "diff")); w.set_shader_parameter("relief", tex(t0, "nor")); w.set_shader_parameter("arm", tex(t0, "arm"))
+		w.set_shader_parameter("rep", 4.0 if n == "asphalte_mouille" else 2.4); w.set_shader_parameter("flaques", 0.5 if n == "asphalte_mouille" else 0.36)
+		var x := Eau.bruit_normal(0.018, 0.0); x.normalize = true; w.set_shader_parameter("creux", x)
+		c[n] = w; return w
 	if n == "grillage":
 		var g := StandardMaterial3D.new()
 		var im := Image.create(64, 64, false, Image.FORMAT_RGBA8)
@@ -68,5 +75,6 @@ static func de(n: String) -> Material:
 	else:
 		var u: Array = U.get(n, [Color(0.5, 0.49, 0.46), 0.9, 0.0])
 		m.albedo_color = u[0]; m.roughness = u[1]; m.metallic = u[2]
+		if n in ["neon_blanc", "feu_vert"]: m.emission_enabled = true; m.emission = u[0]; m.emission_energy_multiplier = 3.5
 	c[n] = m
 	return m

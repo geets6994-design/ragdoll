@@ -94,3 +94,27 @@
 - Fabric Flapping : https://freesound.org/s/701647/
 - Airplane interior rumble landing announcement German 4 8 12.flac : https://freesound.org/s/577481/
 - Ambiance_Wind_Strong_Warehouse_Loop.wav : https://freesound.org/s/591664/
+# Sons (freesound.org, licence CC0)
+
+- splash_1.wav : https://freesound.org/s/482953/
+- Splash.ogg : https://freesound.org/s/536740/
+- Splash : https://freesound.org/s/547521/
+- Watersplash : https://freesound.org/s/469608/
+- Văng Nước - Lớn Tiếng - Đơn Kênh : https://freesound.org/s/676380/
+- water splash 2 : https://freesound.org/s/398039/
+- Small Puddle Splash : https://freesound.org/s/841834/
+- Small Water Splash : https://freesound.org/s/737233/
+- Flowing river. : https://freesound.org/s/660252/
+- Basic Melee Swing / Miss / Whoosh : https://freesound.org/s/420668/
+- Strong Melee Swing : https://freesound.org/s/420670/
+- Short Whoosh, 13x : https://freesound.org/s/427979/
+- ELECTRIC LONG BOOMY PUNCH : https://freesound.org/s/826215/
+- Deep Cinematic Boom : https://freesound.org/s/825864/
+- Deep Boom Hit : https://freesound.org/s/882994/
+- G54-26-Person Swimming.wav : https://freesound.org/s/438845/
+- Passing Car (Wet road) : https://freesound.org/s/462862/
+- Swimming Hall ambience loop : https://freesound.org/s/797672/
+- Underwater ambience.wav : https://freesound.org/s/567347/
+- sea loop.wav : https://freesound.org/s/621786/
+- Rain on street 4 : https://freesound.org/s/470483/
+- ELECBuzz_Neon Fluorescent Light Hum with Pops and Crackles : https://freesound.org/s/871465/

@@ -73,6 +73,18 @@ func gouttes(p: Vector3, d: Vector3, v: float) -> void:
 		if r: tache(r.position, r.normal, randf_range(0.05, 0.16))
 	particules(p, d, v, 10 if Reglages.gore == 2 else 34)
 
+static func gerbe(ou: Node, p: Vector3, d: Vector3, nb := 34, rouge := 0.0) -> void:
+	# sueur et salive qui partent de la bouche au moment du choc
+	var c := CPUParticles3D.new()
+	c.one_shot = true; c.explosiveness = 0.9; c.amount = nb; c.lifetime = 0.8
+	c.direction = d; c.spread = 32; c.initial_velocity_min = 0.6; c.initial_velocity_max = 4.6; c.damping_min = 0.6; c.damping_max = 2.0
+	c.scale_amount_min = 0.3; c.scale_amount_max = 1.3; c.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; c.emission_sphere_radius = 0.018
+	var s := SphereMesh.new(); s.radius = 0.0032; s.height = 0.009; s.radial_segments = 10; s.rings = 5
+	var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.92, 0.95, 1.0, 0.45).lerp(Color(0.42, 0.01, 0.01, 0.95), rouge); m.roughness = 0.04; m.metallic_specular = 0.9
+	s.material = m; c.mesh = s; c.particle_flag_align_y = true
+	ou.add_child(c); c.global_position = p; c.emitting = true; c.finished.connect(c.queue_free)
+
 func demarre_flaque(p: Vector3, n: Vector3) -> void:
 	if Reglages.gore < 2 or flaque: return
 	flaque = tache(p, n, 0.1)

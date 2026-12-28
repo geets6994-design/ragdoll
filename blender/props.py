@@ -23,6 +23,9 @@ P={
 'table_pique_nique':('wooden_picnic_table',None,.8,38,3000,'bois',14),'tabouret':('metal_stool_01',None,1,4,2000,'metal',0),'horloge':('vintage_grandfather_clock_01','^(?!.*).*$',1,35,3500,'bois',14),
 'caisse_plastique':('plastic_crate_01',None,1,1.8,2200,'plastique',0),'nain':('garden_gnome',None,1,5,2500,'ceramique',13),'ballon':('football','deflated',1,.45,1900,'caoutchouc',0),
 'bibliotheque':('wooden_bookshelf_worn',None,1,40,3000,'bois',14),'buste':('marble_bust_01',None,1,16,3000,'ceramique',13),'fauteuil_roulant':('wheelchair_01',None,1,14,5000,'metal',0),
+'bouee':('lifebuoy',None,1,2.5,3000,'plastique',0),'gilet':('life_jacket',None,1,.9,3000,'tissu',0),'sac_ciment':('cement_bag',None,1,25,840,'tissu',0),'jerrican':('metal_jerrycan',None,1,4,3000,'metal',0),
+'panneau':('WetFloorSign_01',None,1,1.4,228,'plastique',0),'caisse_mil':('wooden_military_crate',None,1,14,4000,'bois',11),'bonbonne':('small_lpg_tank',None,1,9,3000,'metal',0),'fut':('Barrel_02',None,1,17,2600,'metal',0),'balise':('ocean_buoy',None,1,60,4000,'metal',0),
+'chariot_atelier':('industrial_storage_cart',None,1,38,5000,'metal',0),'boite_outils':('metal_toolbox',None,1,6,3500,'metal',0),
 'canon':('cannon_01','ball|pusher|Ico',2.1,900,6000,'metal',0),'canard':('rubber_duck_toy',None,1.6,.4,1500,'caoutchouc',0)}
 only=sys.argv[1:]
 J=json.load(open(OUT+'objets.json')) if only and os.path.exists(OUT+'objets.json') else {}

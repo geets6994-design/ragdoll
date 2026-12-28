@@ -76,23 +76,26 @@ func accueil() -> void:
 	var v := page(true)
 	v.add_child(texte("RAGDOLL", 100, true))
 	var s := texte("Un corps, la gravité, et de quoi tomber.", 28, false, Color(CLAIR, 0.7)); v.add_child(s)
-	v.add_child(espace(18))
-	var h := GridContainer.new(); h.columns = 3; h.add_theme_constant_override("h_separation", 14); h.add_theme_constant_override("v_separation", 14); v.add_child(h)
-	var a := carte("Entrepôt", "Meubles, escalier, mezzanine", func(): jeu.charge("entrepot")); h.add_child(a)
-	h.add_child(carte("Immeuble", "Le toit, à 33 mètres", func(): jeu.charge("immeuble")))
-	h.add_child(carte("Combat", "Un ring dans une cour", func(): jeu.charge("combat")))
-	h.add_child(carte("Parachute", "Un avion, 1 100 mètres", func(): jeu.charge("parachute")))
-	h.add_child(carte("Crash-test", "Canon, catapulte, marteau", func(): jeu.charge("crash")))
-	h.add_child(carte("Réglages", "Gore, chute, graphismes", func(): reglages(accueil)))
+	v.add_child(espace(6))
+	var h := GridContainer.new(); h.columns = 5; h.add_theme_constant_override("h_separation", 12); h.add_theme_constant_override("v_separation", 12); v.add_child(h)
+	var a: Button
+	for q in [["entrepot", "Entrepôt", "Meubles, escalier"], ["immeuble", "Immeuble", "Un toit à 33 mètres"], ["falaise", "Falaise", "Plongeon dans la mer"], ["piscine", "Piscine", "Grand bain, plongeoirs"], ["parachute", "Parachute", "Un avion, 1 100 mètres"],
+			["usine", "Usine", "Friche et passerelle"], ["nuit", "Rue de nuit", "Pluie et voitures"], ["combat", "Combat", "Un ring dans une cour"], ["crash", "Crash-test", "Canon, catapulte"]]:
+		var b := carte(q[1], q[2], q[0], func(): jeu.charge(q[0])); h.add_child(b)
+		if not a: a = b
+	h.add_child(carte("Réglages", "Gore, cinéma, images", "", func(): reglages(accueil)))
 	var p := HBoxContainer.new(); p.add_theme_constant_override("separation", 16); v.add_child(p)
 	p.add_child(bouton("Quitter", func(): get_tree().quit(), 300))
 	a.grab_focus()
 
-func carte(t: String, d: String, f: Callable) -> Button:
-	var b := bouton("", f, 300); b.custom_minimum_size.y = 132
-	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 24; v.offset_right = -24
-	v.alignment = BoxContainer.ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(texte(t, 40, true)); v.add_child(texte(d, 21, false, Color(CLAIR, 0.75))); b.add_child(v)
+func carte(t: String, d: String, image: String, f: Callable) -> Button:
+	var b := bouton("", f, 230); b.custom_minimum_size.y = 216
+	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 8; v.offset_right = -8; v.offset_top = 8; v.offset_bottom = -8
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_theme_constant_override("separation", 2)
+	var r := TextureRect.new(); r.custom_minimum_size.y = 124; r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; r.mouse_filter = Control.MOUSE_FILTER_IGNORE; r.clip_contents = true
+	if image != "": r.texture = load("res://assets/vignettes/carte_%s.jpg" % image)
+	v.add_child(r)
+	v.add_child(texte(t, 32, true)); v.add_child(texte(d, 18, false, Color(CLAIR, 0.75))); b.add_child(v)
 	return b
 
 func espace(h: int) -> Control:
@@ -112,6 +115,7 @@ func reglages(retour: Callable) -> void:
 	choix(v, "Graphismes", "qualite", [[0, "Légers"], [1, "Normaux"], [2, "Beaux"]])
 	choix(v, "Volume", "volume", [[0.0, "Muet"], [0.45, "Moyen"], [0.9, "Fort"]])
 	choix(v, "Caméra", "sensibilite", [[0.6, "Lente"], [1.0, "Normale"], [1.6, "Rapide"]])
+	choix(v, "Cinéma", "cinema", [[0, "Jamais"], [1, "Les beaux coups"], [2, "Tous les coups"]])
 	choix(v, "Secousses", "secousses", [[true, "Oui"], [false, "Non"]])
 	v.add_child(espace(6))
 	v.add_child(bouton("Retour", retour))
@@ -171,7 +175,9 @@ func menu_objets() -> void:
 			["canape", "Canapé"], ["table", "Table"], ["table_basse", "Table basse"], ["table_pique_nique", "Pique-nique"], ["bibliotheque", "Bibliothèque"], ["horloge", "Horloge"], ["tele", "Télé"], ["etagere", "Étagère"],
 			["vase", "Vase"], ["buste", "Buste"], ["nain", "Nain de jardin"], ["canard", "Canard"], ["ballon", "Ballon"], ["carton", "Carton"], ["caisse", "Caisse"], ["grande_caisse", "Grande caisse"],
 			["caisse_plastique", "Casier"], ["tonneau", "Tonneau"], ["baril", "Baril"], ["extincteur", "Extincteur"], ["poubelle", "Poubelle"], ["sac_poubelle", "Sac poubelle"], ["pneu", "Pneu"], ["echelle", "Escabeau"],
-			["diable", "Diable"], ["caisse_outils", "Boîte à outils"], ["fauteuil_roulant", "Fauteuil roulant"], ["clim", "Clim"], ["barriere_beton", "Barrière béton"], ["voiture", "Voiture"]]:
+			["diable", "Diable"], ["caisse_outils", "Boîte à outils"], ["fauteuil_roulant", "Fauteuil roulant"], ["clim", "Clim"], ["barriere_beton", "Barrière béton"], ["voiture", "Voiture"],
+			["fut", "Fût"], ["jerrican", "Jerrican"], ["bonbonne", "Bonbonne"], ["sac_ciment", "Sac de ciment"], ["caisse_mil", "Caisse militaire"], ["chariot_atelier", "Chariot"], ["boite_outils", "Coffre à outils"], ["panneau", "Sol glissant"],
+			["bouee", "Bouée"], ["gilet", "Gilet"], ["balise", "Balise"]]:
 		var b := Button.new(); b.custom_minimum_size = Vector2(130, 142); g.add_child(b)
 		b.icon = load("res://assets/vignettes/%s.png" % q[0]); b.expand_icon = true; b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.text = q[1]; b.add_theme_font_size_override("font_size", 18); b.clip_text = true
@@ -231,9 +237,12 @@ func maj() -> void:
 					if c.arme(): L = [t.call("L2", "Clic droit", "Viser"), t.call("R1", "Clic", "Tirer"), t.call("R3", "E", "Lancer")]
 					elif c.porte_objet or c.porte_perso: L = [t.call("R1", "Clic", "Frapper" if c.porte_objet else "Projeter"), t.call("R3", "E", "Lancer")]
 					elif c.en_garde: L = [t.call("R1", "Clic", "Poings"), t.call("B", "A", "Pied"), t.call("R3", "E", "Attraper"), t.call("L1", "R", "Ralentir et viser")]
-					else: L = [t.call("X", "F", "Tomber"), t.call("Y", "G", "Trébucher"), t.call("R2", "Maj", "Courir"), t.call("R3", "E", "Attraper")]
+					else: L = [t.call("A", "Espace", "Sauter"), t.call("X", "F", "Tomber"), t.call("Y", "G", "Trébucher"), t.call("R2", "Maj", "Courir"), t.call("R3", "E", "Attraper")]
 				Perso.E.TREBUCHE: L = [t.call("X", "F", "Lâcher prise")]
-				Perso.E.CHUTE: L = [t.call("A", "Espace", "Revenir au départ" if perso.mort else "Se relever")]
+				Perso.E.CHUTE:
+					var n := perso.immerge > 0.35 and not perso.mort
+					L = [t.call("Stick", "ZQSD", "Nager jusqu'au bord")] if n else [t.call("A", "Espace", "Revenir au départ" if perso.mort else "Se relever")]
+					nageait = n
 			if not perso.casses.is_empty() or not perso.balles.is_empty(): L.append(t.call("Croix bas", "H", "Soigner"))
 			if perso.etat == Perso.E.DEBOUT: L.append(t.call("Croix haut", "Tab", "Objets"))
 		L.append(t.call("Start", "Échap", "Menu"))
@@ -243,6 +252,7 @@ func maj() -> void:
 
 func _process(_d: float) -> void:
 	if not perso or not couche or menu: return
+	if perso.etat == Perso.E.CHUTE and nageait != (perso.immerge > 0.35 and not perso.mort): maj()
 	var m: Machine = jeu.machine_proche()
 	var g := "A" if Input.get_connected_joypads().size() > 0 else "Espace"
 	var x := ""
@@ -253,6 +263,7 @@ func _process(_d: float) -> void:
 	if info.text != x: info.text = x
 	if tactile or barre_utile(): dessin.queue_redraw()
 
+var nageait := false
 func barre_utile() -> bool: return jeu.monde and jeu.monde.adversaire != null
 
 # ------------------------------------------------------------------ tactile

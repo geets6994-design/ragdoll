@@ -3,6 +3,7 @@ var monde: Monde
 var perso: Perso
 var cam: CameraJeu
 var hud: Hud
+var cine: Cinema
 var ralenti := false
 var fond := Color(0.05, 0.055, 0.065)
 var zone_visee := ""
@@ -44,7 +45,8 @@ func charge(n: String) -> void:
 	if n == "parachute": sac_a_dos()
 	cam = CameraJeu.new(); cam.cible = perso
 	monde.add_child(cam)
-	if n == "parachute": cam.cam.far = 16000; cam.cam.near = 0.12
+	cine = Cinema.new(); cine.jeu = self; monde.add_child(cine)
+	cam.cam.far = 16000 if n in ["parachute", "falaise"] else 420.0; cam.cam.near = 0.12 if n == "parachute" else 0.06
 	cam.recale()
 	if hud: hud.en_jeu(perso)
 
@@ -61,7 +63,7 @@ func quitte() -> void:
 	ralentir(false); fin_pose()
 	if monde:
 		monde.queue_free()
-		monde = null; perso = null; cam = null
+		monde = null; perso = null; cam = null; cine = null
 	Sons.vent_de_chute(0); Sons.claque(0)
 
 func recommence() -> void: charge(monde.nom)
@@ -75,12 +77,27 @@ func adversaire(mode: int) -> void:
 
 func ralentir(oui: bool) -> void: ralenti = oui
 
+var t_mesure := 0.0
+var images := 0
+func fluidite(reel: float) -> void:
+	# si la machine peine, l'image 3D baisse un peu en finesse ; elle remonte quand il y a de la marge
+	if DisplayServer.get_name() == "headless" or "--test" in OS.get_cmdline_user_args(): return
+	t_mesure += reel; images += 1
+	if t_mesure < 1.5: return
+	var ips := images / t_mesure; t_mesure = 0.0; images = 0
+	var vp := get_viewport(); var haut: float = [0.67, 0.85, 1.0][Reglages.qualite]; var e := vp.scaling_3d_scale
+	if ips < 42.0: e -= 0.08
+	elif ips > 56.0: e += 0.03
+	vp.scaling_3d_scale = clampf(e, 0.5, haut)
+
 func _process(dt: float) -> void:
-	var reel := dt / maxf(Engine.time_scale, 0.05)
-	Engine.time_scale = lerpf(Engine.time_scale, 0.2 if ralenti else 1.0, 1.0 - exp(-reel * 9.0))
+	var reel := dt / maxf(Engine.time_scale, 0.01)
+	if cine and cine.actif: Engine.time_scale = lerpf(Engine.time_scale, cine.echelle, 1.0 - exp(-reel * 26.0))
+	else: Engine.time_scale = lerpf(Engine.time_scale, 0.2 if ralenti else 1.0, 1.0 - exp(-reel * 9.0))
 	if absf(Engine.time_scale - 1.0) < 0.005: Engine.time_scale = 1.0
 	AudioServer.playback_speed_scale = lerpf(0.55, 1.0, clampf((Engine.time_scale - 0.2) / 0.8, 0, 1))
 	if not perso or get_tree().paused: return
+	fluidite(reel)
 	var vv := perso.vitesse().length() if perso.etat == Perso.E.CHUTE else 0.0
 	Sons.vent_de_chute(vv); Sons.claque(vv)
 	if hud: commandes(reel)
@@ -89,7 +106,8 @@ func _process(dt: float) -> void:
 func viseur() -> Dictionary:
 	# ce que la croix designe
 	var c := cam.cam
-	var a := c.global_position; var d := -c.global_basis.z
+	var d := -c.global_basis.z
+	var a := c.global_position + d * (cam.d_act * 0.9)
 	var ex: Array[RID] = [perso.get_rid()]
 	for m in perso.membres.values(): ex.append(m.get_rid())
 	if perso.combat.porte_objet: ex.append(perso.combat.porte_objet.get_rid())
@@ -176,6 +194,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func action(a: String) -> void:
 	if not perso: return
+	if cine and cine.actif and a in ["lever", "pied", "tomber"] and cine.total > 0.5: cine.finit(); return
 	match a:
 		"tomber":
 			if perso.pilote and perso.pilote.phase == "libre": perso.pilote.tourne = 1.6
@@ -186,6 +205,7 @@ func action(a: String) -> void:
 			if perso.mort: action("retour")
 			elif perso.pilote: perso.pilote.ouvre()
 			elif m: m.utilise(perso)
+			elif perso.etat == Perso.E.DEBOUT: perso.sauter()
 			else: perso.se_relever()
 		"poing": perso.combat.poings()
 		"pied": perso.combat.frappe("pied_bas" if perso.combat.vise.begins_with("thigh") or perso.combat.vise.begins_with("calf") else "pied_haut")

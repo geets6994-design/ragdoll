@@ -32,6 +32,10 @@ var munitions := 12
 var t_tir := 0.0
 var t_recharge := 0.0
 var recul := 0.0
+var tombe_prevu := false
+var pare_prevu := false
+var rate := false
+var arme_t := Transform3D()       # ou se trouve le pistolet, les mains le suivent
 
 func arme() -> bool: return porte_objet != null and is_instance_valid(porte_objet) and porte_objet.type == "pistolet"
 
@@ -78,7 +82,13 @@ func frappe(type: String) -> bool:
 			type = "direct_g" if o == "_l" else ["direct_d", "uppercut"].pick_random()
 	elif p.jambe_cassee() != "": return false
 	coup = type; t = 0.0; touche = false; chaud = 3.0; t_suite = 0.0
-	cible = proche(2.9, -0.2 if en_garde else 0.25)
+	cible = proche(float(PORTEE.get(type, 0.9)) + 0.85, -0.2 if en_garde else 0.25)
+	rate = false
+	if cible and type != "lancer":
+		pare_prevu = cible.combat.en_garde and cible.etat == Perso.E.DEBOUT and not type in ["uppercut", "batte"] and randf() < (0.3 if not cible.joueur else 0.12)
+		tombe_prevu = not pare_prevu and cible.etat == Perso.E.DEBOUT and randf() < chance_tomber(type, cible)
+		var ci: Cinema = p.get_tree().get_first_node_in_group("jeu_cine") as Cinema
+		if ci and ci.libre() and cible.etat == Perso.E.DEBOUT and (p.joueur or cible.joueur) and not pare_prevu and (tombe_prevu and type in ["uppercut", "crochet", "pied_haut", "batte"] or Reglages.cinema == 2): ci.coup(p, cible, type)
 	Sons.joue("frottement", p.centre(), 0.35, 1.3)
 	return true
 
@@ -89,7 +99,7 @@ func elan() -> Vector3:
 	if not cible: return p.avant() * (0.9 if coup != "pied_haut" else 0.4)
 	var d := cible.global_position - p.global_position if cible.etat == Perso.E.DEBOUT else cible.centre() - p.global_position
 	d.y = 0
-	return d.normalized() * clampf((d.length() - float(PORTEE[coup])) / maxf(c - t, 0.05), -1.5, 4.8)
+	return d.normalized() * clampf((d.length() - float(PORTEE[coup]) * 0.94) / maxf(c - t, 0.05), -1.5, 3.4)
 
 func avance(dt: float) -> void:
 	chaud = maxf(0.0, chaud - dt); t_suite += dt
@@ -119,6 +129,7 @@ func avance(dt: float) -> void:
 			if not touche and t >= float(i.contact): touche = true; contact()
 			if coup != "" and t >= float(i.duree): coup = ""
 	if porte_objet: tient_objet()
+	else: p.gachette = false; arme_t = Transform3D()
 	if porte_perso:
 		if not is_instance_valid(porte_perso) or not debout: lache()
 		else: prise.global_position = p.global_position + p.avant() * 0.55 + Vector3.UP * 1.22
@@ -135,12 +146,21 @@ func pose_coup(_dt: float) -> void:
 		p.pose = p.melange(p.pose, p.lit(coup, t), w)
 		if cible and coup != "lancer" and is_instance_valid(cible):
 			# le poing ou le pied va exactement ou on vise
-			var pt := cible.point(zone if zone != "" else zone_type())
-			var k := smoothstep(c - 0.17, c, t) * (1.0 - smoothstep(c + 0.05, c + 0.2, t)) * 0.9
+			var pt := point_impact(cible)
+			var k := smoothstep(c - 0.17, c, t) * (1.0 - smoothstep(c + 0.07, c + 0.2, t)) * 0.98
 			var dir := (pt - p.point("spine_03")).normalized()
+			if coup == "uppercut": dir = (Vector3.UP * 0.97 + p.avant() * 0.24).normalized()
+			elif coup == "crochet": dir = (Vector3.UP.cross(p.avant()) * -0.85 + p.avant() * 0.45).normalized()
 			var s: String = String(i.membre).right(2)
-			if String(i.membre).begins_with("hand"): p.ik("upperarm" + s, "lowerarm" + s, "hand" + s, vers_sk(pt - dir * 0.13), k if porte_objet == null else k * 0.4)
-			else: p.ik("thigh" + s, "calf" + s, "foot" + s, vers_sk(pt - dir * 0.1), k * 0.85)
+			if String(i.membre).begins_with("hand"): 
+				p.ik("upperarm" + s, "lowerarm" + s, "hand" + s, vers_sk(pt - dir * 0.115), minf(1.0, k * 1.1) if porte_objet == null else k * 0.4)
+				if porte_objet == null: p.oriente_main(s, dir, (Vector3.UP.cross(p.avant()) * (1.0 if s == "_l" else -1.0)) if coup == "uppercut" else Vector3.UP, k)
+			else:
+				# la semelle s'arrete sur la peau : ventre a 13 cm du centre, tibia a 6 cm
+				var haut := coup == "pied_haut" and not zone.begins_with("calf")
+				var h := pt - p.point("pelvis"); h.y *= 0.4; h = h.normalized()
+				p.ik("thigh" + s, "calf" + s, "foot" + s, vers_sk(pt - h * (0.235 if haut else 0.13)), minf(1.0, k * 1.15))
+				if haut: p.oriente_pied(s, Vector3.UP * 0.92 + h * 0.3, minf(1.0, k * 1.1))
 		return
 	var M := Basis(Vector3.UP, p.cap)
 	if porte_perso:
@@ -150,14 +170,7 @@ func pose_coup(_dt: float) -> void:
 	elif porte_objet:
 		var ta := p._taille(porte_objet)
 		if porte_objet.type == "pistolet":
-			if leve > 0.0:
-				var ep := p.global_position + Vector3.UP * (1.44 if p.jambe_cassee() == "" else 1.2)
-				var dv := (point_vise - ep).normalized()
-				var bout := ep + dv * (0.56 - recul * 0.07) + Vector3.UP * recul * 0.05 + M * Vector3(-0.05, 0, 0)
-				p.ik("upperarm_r", "lowerarm_r", "hand_r", vers_sk(bout), leve)
-				if p.mal == "" and not p.casses.has("upperarm_l") and not p.casses.has("lowerarm_l"): p.ik("upperarm_l", "lowerarm_l", "hand_l", vers_sk(bout + M * Vector3(0.085, -0.05, -0.015)), leve * 0.95); p.oriente_main("_l", dv + M * Vector3(-0.75, -0.1, 0), Vector3.UP + dv * 0.3, leve); p.poing["_l"] = 0.7
-				p.oriente_main("_r", dv + M * Vector3(0.12, -0.25, 0), Vector3.UP + dv * 0.25, leve)
-			p.poing["_r"] = 0.8
+			pass      # voir apres_pose
 		elif porte_objet.type == "batte":
 			p.ik("upperarm_r", "lowerarm_r", "hand_r", vers_sk(p.global_position + M * Vector3(-0.27, 1.12, 0.27)), 0.8)
 		else:
@@ -173,17 +186,9 @@ func tient_objet() -> void:
 	var o := porte_objet
 	var ta := p._taille(o)
 	if o.type == "pistolet":
-		var h0 := main_monde("_r")
-		var pm := p.sk.global_transform * p.sk.get_bone_global_pose(p.os_id["middle_01_r"]).origin
-		var paume := h0.origin.lerp(pm, 0.8)
-		var bas := (pm - h0.origin).normalized()
-		var dv2 := (point_vise - paume).normalized() if leve > 0.35 else (bas + p.avant() * 0.35).normalized()
-		dv2 = (dv2 + Vector3.UP * recul * 0.35).normalized()
-		var dr := dv2.cross(Vector3.UP).normalized()
-		if dr.length() < 0.5: dr = Basis(Vector3.UP, p.cap).x
-		var hb := dr.cross(dv2)
-		var B := Basis(dv2, hb, dr)
-		o.global_transform = Transform3D(B, paume - B * Vector3(-0.066, -0.028, 0.0) + dv2 * 0.02)
+		if arme_t == Transform3D(): arme_t = main_monde("_r").orthonormalized()
+		o.global_transform = arme_t
+		o.pieces(recul, t_tir > 0.0 and leve > 0.8)
 	elif o.type == "batte":
 		var h := main_monde("_r")
 		var g := p.sk.global_transform * p.sk.get_bone_global_pose(p.os_id["index_01_r"]).origin
@@ -197,7 +202,57 @@ func tient_objet() -> void:
 	else:
 		o.global_transform = o.global_transform.interpolate_with(Transform3D(Basis(Vector3.UP, p.cap + (PI * 0.5 if ta.z > ta.x * 1.3 else 0.0)), p.global_position + p.avant() * (0.3 + minf(ta.x, ta.z) * 0.5) + Vector3.UP * (1.06 + ta.y * 0.12)), 0.35)
 
+func apres_pose() -> void:
+	# apres toutes les retouches du corps : rien ne decale plus les mains
+	if arme() and coup == "" and not porte_perso: place_pistolet(Basis(Vector3.UP, p.cap)); tient_objet()
+
+func place_pistolet(M: Basis) -> void:
+	# il vise avec les yeux : l'arme vient dans l'axe du regard, les deux mains autour de la crosse
+	var g := p.glob_pose("spine_03")
+	var ep: Vector3 = p.sk.global_transform * (g["spine_03"][1] as Vector3) + Vector3.UP * 0.2
+	var k := smoothstep(0.0, 1.0, leve)
+	var dv := (point_vise - ep).normalized() if leve > 0.01 else M.z
+	# au repos : canon vers le sol, devant la hanche, a deux mains
+	var seul: bool = p.mal != "" or p.casses.has("upperarm_l") or p.casses.has("lowerarm_l") or p.vit > 2.4 and leve < 0.1
+	var bas := ep + M * (Vector3(-0.06, -0.46, 0.30) if not seul else Vector3(-0.24, -0.52, 0.16))
+	var db := (M * Vector3(0.12 if not seul else -0.05, -0.8, 0.62)).normalized()
+	var haut := ep + dv * (0.54 - recul * 0.075) + Vector3.UP * 0.075 + dv.cross(Vector3.UP).normalized() * 0.10
+	var dir := db.slerp(dv, k).normalized()
+	var dr := dir.cross(Vector3.UP).normalized()
+	dir = dir.rotated(dr, recul * 0.26 * k)
+	var hb := dr.cross(dir)
+	var B := Basis(dir, hb, dr)
+	var crosse := bas.lerp(haut, k)
+	arme_t = Transform3D(B, crosse - B * Vector3(-0.066, -0.028, 0.0))
+	p.ik("upperarm_r", "lowerarm_r", "hand_r", vers_sk(crosse - dir * 0.102 + hb * 0.052 - dr * 0.006), 1.0)
+	p.oriente_main("_r", dir * 0.96 - hb * 0.30 , hb + dir * 0.30 - dr * 0.15, 1.0)
+	p.poing["_r"] = 0.74; p.gachette = true
+	if not seul:
+		p.ik("upperarm_l", "lowerarm_l", "hand_l", vers_sk(crosse - dir * 0.078 + hb * 0.014 - dr * 0.060), 1.0)
+		p.oriente_main("_l", dir * 0.78 + dr * 0.55 - hb * 0.22, hb + dir * 0.35, 1.0)
+		p.poing["_l"] = 0.6
+
 func zone_type() -> String: return {"pied_bas": "calf_l", "pied_haut": "spine_03", "direct_g": "head", "batte": "head"}.get(coup, "head")
+
+func point_impact(q: Perso) -> Vector3:
+	# menton, joue ou nez selon le coup
+	var z := zone if zone != "" else zone_type()
+	if z != "head": return q.point(z)
+	var T := q.visage.tete()
+	match coup:
+		"uppercut": return T * Vector3(0, -0.045, 0.066)
+		"crochet": return T * Vector3(0.062 if (T.affine_inverse() * p.centre()).x > 0 else -0.062, 0.03, 0.05)
+	return T * Vector3(0, 0.055, 0.1)
+
+func chance_tomber(ty: String, q: Perso) -> float:
+	return float({"direct_g": 0.05, "direct_d": 0.22, "crochet": 0.45, "uppercut": 1.0, "pied_haut": 0.85, "pied_bas": 0.5, "batte": 0.95}[ty]) + (1.0 - q.pv / 100.0) * 0.9
+
+func bout_membre() -> Vector3:
+	# le bout reel du poing, du pied ou de l'objet tenu
+	var m: String = infos(coup).membre
+	if porte_objet: return porte_objet.global_position
+	var g := p.sk.global_transform * p.sk.get_bone_global_pose(p.os_id["middle_01" + m.right(2) if m.begins_with("hand") else "ball" + m.right(2)])
+	return g.origin
 
 func contact() -> void:
 	if coup == "lancer": lance_objet(); return
@@ -205,15 +260,19 @@ func contact() -> void:
 	var f: float = FORCE[coup]
 	if porte_objet: f = clampf(18.0 + porte_objet.mass * 4.0, 22.0, 60.0)
 	if cible and is_instance_valid(cible):
-		var pt := cible.point(z)
+		var pt := point_impact(cible)
 		var d := pt - p.global_position; d.y = 0
-		if d.length() < float(PORTEE[coup]) + 0.55:
+		var ecart := bout_membre().distance_to(pt)
+		# rien ne touche si le poing n'est pas vraiment sur lui
+		if ecart > (0.24 if porte_objet == null and String(infos(coup).membre).begins_with("hand") else 0.42 if porte_objet == null else 0.85): rate = true
+		else:
 			var dir := (cible.centre() - p.global_position); dir.y = 0
 			cible.combat.encaisse(coup, z, dir.normalized(), f, pt, p)
 			if porte_objet: porte_objet.choque(4.5 + randf() * 2.0, pt)
 			if p.joueur: Input.start_joy_vibration(0, 0.4, 0.8, 0.12); p.get_tree().call_group("camera", "secoue", f / 70.0)
 			return
 	# sinon, ce qui se trouve devant
+	if rate: Sons.joue("air_coup", p.centre(), 0.5, 1.3)
 	var q := PhysicsShapeQueryParameters3D.new()
 	var s := SphereShape3D.new(); s.radius = 0.32; q.shape = s
 	q.transform.origin = p.global_position + p.avant() * 0.75 + Vector3.UP * (0.55 if coup == "pied_bas" else 1.15)
@@ -237,11 +296,19 @@ func contact() -> void:
 func encaisse(type: String, z: String, dir: Vector3, f: float, pt: Vector3, de: Perso) -> void:
 	if p.etat == Perso.E.RELEVE: p.fige(false); p.lance_corps(); p.etat = Perso.E.CHUTE
 	var haut := z == "head"
-	if en_garde and p.etat == Perso.E.DEBOUT and not type in ["uppercut", "batte"] and randf() < (0.3 if not p.joueur else 0.12):
+	if de.combat.pare_prevu and de.combat.cible == p and p.etat == Perso.E.DEBOUT:
 		Sons.joue("tissu", pt, 0.6); p.secousse_v += dir * 2.0; p.velocity += dir * 0.8; return
 	if vivant(): p.vivant_ia.fache = true
 	Sons.joue("chair", pt, clampf(0.35 + f / 45.0, 0.0, 1.0), 1.15 - f / 130.0)
 	if f > 20: Sons.joue("corps", pt, 0.5)
+	if haut:
+		var axe := Vector3.UP * 0.8 + dir * 0.5 if type == "uppercut" else dir
+		p.visage.choc(pt, axe.normalized(), clampf(f / 34.0, 0.25, 1.15))
+		if f > 14.0:
+			var bouche := p.visage.tete() * Visage.TETE_BOUCHE
+			Sang.gerbe(p.get_parent(), bouche, (axe + Vector3.UP * 0.25).normalized(), int(clampf(f, 14, 40)))
+			if Reglages.gore >= 2 and f > 20.0: Sang.gerbe(p.get_parent(), bouche, axe.normalized(), 14 if Reglages.gore == 2 else 40, 1.0)
+	else: p.visage.douleur = maxf(p.visage.douleur, 0.5 + f / 50.0)
 	if type == "batte": Sons.joue("bois", pt, 0.8)
 	if not Reglages.invincible: p.pv = maxf(0.0, p.pv - f * (1.2 if haut else 0.8) * (0.55 if p.joueur else 1.0))
 	p.pv_change.emit()
@@ -251,10 +318,9 @@ func encaisse(type: String, z: String, dir: Vector3, f: float, pt: Vector3, de: 
 	var risque := {"direct_g": 0.02, "direct_d": 0.06, "crochet": 0.10, "uppercut": 0.12, "pied_haut": 0.2, "pied_bas": 0.2, "batte": 0.5}[type] as float
 	if p.casses.is_empty() == false: risque *= 0.7
 	var os := z
-	var tombe: float = {"direct_g": 0.05, "direct_d": 0.22, "crochet": 0.45, "uppercut": 1.0, "pied_haut": 0.85, "pied_bas": 0.5, "batte": 0.95}[type]
-	tombe += (1.0 - p.pv / 100.0) * 0.9
-	if p.pv <= 0.0: tombe = 1.0
-	if p.etat == Perso.E.DEBOUT and randf() < tombe:
+	var tombe: bool = de.combat.tombe_prevu if de.combat.cible == p else randf() < chance_tomber(type, p)
+	if p.pv <= 0.0: tombe = true
+	if p.etat == Perso.E.DEBOUT and tombe:
 		lache()
 		p.lance_corps()
 		p.dir_chute = dir
@@ -296,15 +362,21 @@ func tire() -> bool:
 			t_tir = 1.0
 			p.get_tree().create_timer(0.2).timeout.connect(func(): if is_instance_valid(p) and arme(): leve = 1.0; t_tir = 0.0; tire())
 		return false
-	munitions -= 1; t_tir = 0.9; recul = 1.0
-	var bouche := porte_objet.global_transform * Vector3(0.125, 0.045, 0)
+	munitions -= 1; t_tir = 0.55; recul = 1.0
+	var bouche := arme_t * Vector3(0.122, 0.047, 0)
 	var dir := (point_vise - bouche).normalized()
 	Armes.eclair(p.get_parent(), bouche, dir)
 	Sons.joue("tir", bouche, 1.0)
-	p.get_tree().create_timer(0.45).timeout.connect(func(): if is_instance_valid(p): Sons.joue("douille", p.global_position, 0.25))
+	Armes.douille(p.get_parent(), arme_t)
 	p.secousse_v -= dir * 1.6
 	if p.joueur: Input.start_joy_vibration(0, 0.6, 0.9, 0.1); p.get_tree().call_group("camera", "secoue", 0.35)
-	Armes.trace(p, bouche, dir)
+	# camera embarquee : la balle qui va tuer, ou une sur quatre
+	var ci: Cinema = p.get_tree().get_first_node_in_group("jeu_cine") as Cinema
+	var x := Armes.prevoit(p, bouche, dir)
+	if ci and ci.libre() and p.joueur and not x.is_empty() and bouche.distance_to(x[2]) > 1.6 and (x[1] == "head" or randf() < 0.25 or Reglages.cinema == 2):
+		var ip := p.get_instance_id(); var pr := p.get_parent().get_instance_id()
+		ci.tir(p, x[3], bouche, x[2], func(): if is_instance_id_valid(ip) and is_instance_id_valid(pr): Armes.trace(instance_from_id(ip), bouche, dir))
+	else: Armes.trace(p, bouche, dir)
 	p.etat_change.emit()
 	return true
 

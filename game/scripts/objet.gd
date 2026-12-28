@@ -58,10 +58,39 @@ static func cree(t: String, fixe := false) -> Objet:
 	if t in ["table", "table_basse", "chaise"]: o.seuil = 3.2 if t == "table" else 2.3
 	o.freeze = fixe
 	o.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+	if t == "pistolet": o.habille_pistolet()
+	if t == "voiture":
+		# vraie carrosserie, au hasard parmi trois
+		var n: String = ["voiture", "voiture", "taxi", "epave"][randi() % 4]; var sc: Node3D = load("res://assets/modeles/%s.glb" % n).instantiate()
+		o.add_child(sc); m.visible = false; sc.position.y = -float(i.taille[1]) * 0.5; o.set_meta("modele", n)
 	o.commun()
 	return o
 
+var parts := {}
+func habille_pistolet() -> void:
+	# vraies pieces mobiles a la place du bloc
+	var sc: Node3D = load("res://assets/objets/pistolet_pieces.glb").instantiate()
+	for m: MeshInstance3D in sc.find_children("*", "MeshInstance3D", true, false):
+		m.owner = null; m.get_parent().remove_child(m); add_child(m)
+		m.scale = Vector3.ONE * 1.05; m.position = Vector3(-0.063, -0.0135, 0.0) * 1.05
+		parts[String(m.name)] = [m, m.position]
+	sc.free()
+	for c in get_children(): if c is MeshInstance3D and not String(c.name) in parts: c.visible = false
+
+func pieces(recul: float, _tir: bool) -> void:
+	if parts.is_empty(): return
+	var k := sin(clampf((recul - 0.55) / 0.45, 0.0, 1.0) * PI) if recul > 0.55 else 0.0
+	(parts["glissiere"][0] as Node3D).position = (parts["glissiere"][1] as Vector3) + Vector3(-0.034 * k, 0, 0)
+	(parts["detente"][0] as Node3D).position = (parts["detente"][1] as Vector3) + Vector3(-0.005 * clampf(recul * 2.0, 0, 1), 0, 0)
+	(parts["chien"][0] as Node3D).position = (parts["chien"][1] as Vector3) + Vector3(-0.004 * k, -0.004 * k, 0)
+
+func taille_objet() -> Vector3:
+	if petit: return Vector3.ONE * clampf(pow(mass / 500.0, 0.333), 0.05, 0.6)
+	var a: Array = info(type).taille
+	return Vector3(a[0], a[1], a[2])
+
 func commun() -> void:
+	add_to_group("flottants")
 	collision_layer = 2
 	collision_mask = 1 | 2 | 4 | 8 | 32
 	contact_monitor = true

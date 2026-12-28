@@ -36,6 +36,13 @@ func boucle(n: String) -> AudioStream:
 	s.loop = true
 	return s
 
+var filtre: AudioEffectLowPassFilter
+func sous_eau(oui: bool, _nom: String) -> void:
+	if not filtre: filtre = AudioEffectLowPassFilter.new(); AudioServer.add_bus_effect(0, filtre)
+	filtre.cutoff_hz = 520.0 if oui else 20500.0; filtre.resonance = 0.6 if oui else 0.1
+	AudioServer.set_bus_effect_enabled(0, AudioServer.get_bus_effect_count(0) - 1, oui)
+	if oui: joue("sous_eau", get_viewport().get_camera_3d().global_position, 0.5)
+
 func ambiance_de(n: String) -> void:
 	ambiance.stream = boucle(n)
 	ambiance.volume_db = {"vent": -20.0, "avion": -9.0, "air": -16.0}.get(n, -24.0)

@@ -1,6 +1,7 @@
 extends Node
 ## Bancs d'essai : godot --path game -- --test nom
 var main: Node
+var premiere := true
 func _ready() -> void:
 	main = get_parent()
 	RenderingServer.render_loop_enabled = false
@@ -12,7 +13,8 @@ func photo(n: String) -> void:
 	# boucle de rendu coupee hors photo : necessite --fixed-fps
 	RenderingServer.render_loop_enabled = true
 	var t := Time.get_ticks_msec()
-	for i in 3: await RenderingServer.frame_post_draw
+	for i in (9 if premiere else 3): await RenderingServer.frame_post_draw
+	premiere = false
 	RenderingServer.render_loop_enabled = false
 	print("photo ", n, " ", Time.get_ticks_msec() - t, " ms")
 	get_viewport().get_texture().get_image().save_jpg("/tmp/t_%s.jpg" % n, 0.9)
@@ -347,7 +349,7 @@ func traverse() -> void:
 	print("segments dans le decor : ", dedans, " sur ", total, " ", pires)
 	get_tree().quit()
 func cartes() -> void:
-	for m in ["entrepot", "immeuble", "combat", "crash", "parachute"]:
+	for m in ["entrepot", "immeuble", "combat", "crash", "parachute", "piscine", "usine", "falaise", "nuit"]:
 		await main.charge(m)
 		await pas(260)
 		var n := 0
@@ -734,4 +736,291 @@ func doigts_ecran() -> void:
 	p.revivre(Vector3(0, 1.03, -4.6), 0.0); var o := Objet.cree("pistolet"); main.monde.objets.add_child(o); p.combat.prend_objet(o); main.hud.vise = true; await pas(50); main.hud.maj(); await photo("g2")
 	main.hud.vise = false; p.combat.lache(); main.hud.pause(); for i in 6: await get_tree().process_frame
 	await photo("g3")
+	get_tree().quit()
+func visage() -> void:
+	Reglages.qualite = 2; Reglages.applique(); Reglages.secousses = false
+	await main.charge("combat"); main.adversaire(-1); main.cam.set_process(false)
+	var p: Perso = main.perso; p.revivre(Vector3(0, 1.03, -4.2), PI * 0.62); await pas(30)
+	p.set_physics_process(false)
+	var c: Camera3D = main.cam.cam; c.fov = 22
+	var v: Visage = p.visage
+	for k in 6:
+		p.set_process(false)
+		for n in v.f.keys(): v.forme(n, 0.0)
+		match k:
+			1: v.forme("machoire", 1.0); v.forme("machoire_g", 0.8); v.forme("grimace", 0.6); v.forme("ferme", 0.75)
+			2: v.forme("ferme", 1.0)
+			3: v.forme("machoire", 0.7); v.forme("ecarquille", 1.0)
+			4: v.forme("grimace", 1.0); v.forme("machoire", 0.2); v.forme("regard_g", 1.0)
+			5: v.forme("ferme", 0.5); v.forme("machoire", 0.35); v.forme("regard_h", 1.0)
+		var o := v.tete() * Vector3(0, 0.075, 0.03)
+		c.global_position = o + p.avant() * 0.95 + Vector3.UP.cross(p.avant()) * (0.35 if k < 3 else -0.5) + Vector3.UP * 0.03; c.look_at(o); await photo("v%d" % k)
+	get_tree().quit()
+
+func trois() -> void:
+	Reglages.qualite = 2; Reglages.applique(); Reglages.secousses = false
+	await main.charge("combat"); main.adversaire(-1); main.cam.set_process(false)
+	var c: Camera3D = main.cam.cam; c.fov = 24
+	var k := 0
+	for q in ["perso", "ouvrier", "sportive"]:
+		var p := Perso.new(); p.qui = q; p.joueur = false; main.monde.add_child(p); p.revivre(Vector3(0.9 * k - 0.9, 1.03, -2.2), PI * 0.8); await pas(20)
+		p.visage.cible = p.global_position + Vector3(0.5, 1.6, -3); await pas(20)
+		var o := p.visage.tete() * Vector3(0, 0.075, 0.03)
+		c.global_position = o + p.avant() * 1.0 + Vector3.UP.cross(p.avant()) * 0.3; c.look_at(o); await photo("t%d" % k); k += 1
+	c.fov = 34; c.global_position = Vector3(0, 2.0, -7.2); c.look_at(Vector3(0, 1.95, -2.2)); await photo("t3")
+	get_tree().quit()
+func hauteurs() -> void:
+	await main.charge("crash"); var p: Perso = main.perso; Reglages.gore = 3
+	for h in [0.0, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0, 20.0]:
+		var l := []; var morts := 0
+		for k in 10:
+			p.revivre(Vector3(-30 + k * 0.7, 0.03 + h, 40), k * 0.6); await pas(2 if h > 0 else 20)
+			p.tomber(); await pas(320 + int(h * 14)); l.append(p.casses.size()); morts += int(p.mort)
+		print("%4.0f m : fractures %s  moyenne %.1f  morts %d/10" % [h, l, l.reduce(func(a, b): return a + b) / 10.0, morts])
+	get_tree().quit()
+func planche(nom: String, c: Vector3, o: Vector3, fov := 40.0) -> void:
+	main.cam.cam.fov = fov; main.cam.cam.global_position = c; main.cam.cam.look_at(o); await photo(nom)
+func releves() -> void:
+	Reglages.qualite = 1; Reglages.applique(); Reglages.secousses = false
+	await main.charge("combat"); main.adversaire(-1); main.cam.set_process(false)
+	var p: Perso = main.perso; p.set_physics_process(false); p.set_process(false); p.revivre(Vector3(0, 1.03, -2), 0.0)
+	var L := []
+	for n in p.anims: if n.begins_with("rel_"): L.append(n)
+	L.sort(); print(L)
+	for n in L:
+		for k in 6:
+			p.modele.transform = Transform3D(Basis(), Vector3.ZERO)
+			p.pose = p.lit(n, k / 5.0 * p.anims[n].length); p.bassin = p.pose["*"]; p.etat = Perso.E.RELEVE; p.applique_pose()
+			var c := p.global_position + Vector3.UP * 0.7
+			await planche("r_%s_%d" % [n, k], c + Vector3(3.2, 0.5, 1.6), c, 34)
+	get_tree().quit()
+func mains() -> void:
+	Reglages.qualite = 1; Reglages.applique(); Reglages.secousses = false; Reglages.invincible = true
+	await main.charge("combat"); main.adversaire(-1); main.cam.set_process(false)
+	var p: Perso = main.perso
+	seed(3); p.revivre(Vector3(1, 1.03, -3.4), 0.0); await pas(20); p.tomber(); await pas(420)
+	for s in ["_l", "_r"]:
+		var h: Vector3 = p.membres["hand" + s].global_position
+		await planche("m0" + s, h + Vector3(0.45, 0.32, 0.3), h, 40)
+	Reglages.invincible = false
+	p.revivre(Vector3(0, 1.03, -3.4), PI); await pas(20); p.fracture("lowerarm_l", p.point("lowerarm_l")); p.douleur = 0.0; await pas(150)
+	var c := p.centre(); await planche("m1", c + p.avant() * 2.4 + Vector3(0.7, 0.25, 0), c, 40)
+	p.tomber(); p.douleur = 8.0; await pas(330); print("prises ", p.prises.keys(), " mal ", p.mal)
+	c = p.centre(); await planche("m2", c + Vector3(1.3, 1.5, 1.0), c, 42)
+	p.revivre(Vector3(0, 1.03, -3.4), PI); await pas(20); p.balle("thigh_r", p.point("thigh_r"), Vector3.BACK, p); await pas(330); print("prises ", p.prises.keys(), " mal ", p.mal)
+	c = p.point("thigh_r"); await planche("m3", c + Vector3(0.9, 1.1, 0.8), c, 42)
+	p.douleur = 0.0; await pas(60); p.se_relever(); await pas(1300); c = p.point("thigh_r"); await planche("m4", c + p.avant() * 1.3 + Vector3(0.5, 0.3, 0), c, 40)
+	print("doigts poses : ", p.touche_doigts)
+	get_tree().quit()
+func film_cine() -> void:
+	Reglages.qualite = 1; Reglages.applique(); Reglages.secousses = false; Reglages.gore = 2; Reglages.cinema = 2
+	await main.charge("combat"); main.adversaire(0); await pas(5)
+	var p: Perso = main.perso; var q: Perso = main.monde.adversaire
+	var ty := OS.get_environment("COUP") if OS.get_environment("COUP") != "" else "uppercut"
+	p.revivre(Vector3(0, 1.03, -4.4), 0.0); q.revivre(Vector3(0, 1.03, -3.3), PI); await pas(40)
+	p.combat.frappe(ty)
+	var i := 0; var dernier := ""
+	for k in 1500:
+		await get_tree().process_frame
+		var c: Cinema = main.cine
+		var clef := "%s%d" % [c.plan, int(c.t / (0.3 if c.plan == "impact" else 0.6))]
+		if c.actif and clef != dernier and i < 15:
+			dernier = clef
+			await photo("c%d" % i); print(i, " ", c.plan, " t ", snappedf(c.t, 0.01), " ech ", snappedf(Engine.time_scale, 0.01), " ouv ", snappedf(q.visage.ouv, 0.01), " enf ", snappedf(q.visage.enf, 0.001), " etat ", q.etat); i += 1
+		if not c.actif and i > 2: break
+	print("images ", i, " touche ", q.pv < 100.0, " etat ", q.etat)
+	get_tree().quit()
+
+func pistolet() -> void:
+	Reglages.qualite = 1; Reglages.applique(); Reglages.secousses = false; Reglages.cinema = 1
+	await main.charge("combat"); main.adversaire(0); await pas(5)
+	var p: Perso = main.perso; var q: Perso = main.monde.adversaire
+	p.revivre(Vector3(0, 1.03, -4.6), 0.0); q.revivre(Vector3(0.0, 1.03, 0.6), PI); await pas(10)
+	var o := Objet.cree("pistolet"); main.monde.objets.add_child(o); p.combat.prend_objet(o); main.cam.recale(); await pas(60)
+	await photo("p0")
+	var vise := func(n: int) -> void:
+		for i in n:
+			p.combat.vise_arme = true; p.combat.point_vise = main.viseur().pt; await get_tree().physics_frame
+	main.cam.lacet = PI; main.cam.tang = -0.05
+	await vise.call(80); await photo("p1")
+	var c: Camera3D = main.cam.cam; main.cam.set_process(false)
+	var G: Vector3 = p.combat.arme_t.origin
+	for k in 3:
+		c.fov = 40; c.global_position = G + [Vector3(0.75, 0.12, 0.35), Vector3(-0.7, 0.1, 0.45), Vector3(0.1, 0.35, -0.75)][k]; c.look_at(G - Vector3.UP * 0.03); await photo("p%d" % (2 + k))
+	main.cam.set_process(true); await vise.call(20)
+	var v: Dictionary = main.viseur(); print("vise : ", v.zone, " a ", v.pt)
+	Reglages.cinema = 0; p.combat.tire(); await vise.call(3); await photo("p5"); await vise.call(60)
+	print("touche ", q.balles, " etat ", q.etat)
+	if OS.get_environment("VITE") != "": get_tree().quit(); return
+	# precision : la balle va-t-elle ou la croix est posee ?
+	for z in ["head", "spine_03", "thigh_l", "calf_r", "upperarm_r"]:
+		q.revivre(Vector3(0.0, 1.03, 0.6), PI); await vise.call(60)
+		var d: Vector3 = q.point(z) - c.global_position
+		for i in 12:
+			d = q.point(z) - c.global_position; main.cam.lacet = atan2(-d.x, -d.z); main.cam.tang = asin(d.normalized().y); await vise.call(6)
+		p.combat.t_tir = 0.0; p.combat.munitions = 9; p.combat.tire(); await vise.call(5); print("croix sur ", z, " -> balle ", q.balles.keys())
+	# camera de balle
+	Reglages.cinema = 2; main.cine.repos_c = 0.0; q.revivre(Vector3(0.0, 1.03, 0.6), PI); await vise.call(60)
+	for i in 12:
+		var d: Vector3 = q.point("head") - c.global_position; main.cam.lacet = atan2(-d.x, -d.z); main.cam.tang = asin(d.normalized().y); await vise.call(6)
+	p.combat.t_tir = 0.0; p.combat.tire(); var n := 0; var der := ""
+	for k in 900:
+		await get_tree().process_frame
+		var clef := "%s%d" % [main.cine.plan, int(main.cine.t / 0.34)]
+		if main.cine.actif and clef != der and n < 9: der = clef; await photo("b%d" % n); n += 1
+		if not main.cine.actif and n > 2: break
+	get_tree().quit()
+
+func sonde_sol() -> void:
+	await main.charge(OS.get_environment("CARTE")); await pas(5)
+	var e: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for z in range(-24, 25, 2):
+		var l := ""
+		for x in range(-12, 13, 2):
+			var r := e.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 11.0, z), Vector3(x, -9, z), 1))
+			l += "%6s" % ("%.1f" % r.position.y if r else "..")
+		print("z %3d %s" % [z, l])
+	get_tree().quit()
+func vue_carte() -> void:
+	# CARTE, VUES="x,y,z>x,y,z;..."
+	Reglages.qualite = int(OS.get_environment("Q")) if OS.get_environment("Q") != "" else 2; Reglages.applique(); Reglages.secousses = false
+	await main.charge(OS.get_environment("CARTE")); await pas(40); main.cam.set_process(false)
+	main.cam.cam.fov = 65; var i := 0
+	for v in OS.get_environment("VUES").split(";"):
+		var a := v.split(">")
+		if a.size() < 2: main.cam.recale(); main.cam._process(0.02)
+		else:
+			var p := a[0].split_floats(","); var o := a[1].split_floats(",")
+			main.cam.cam.global_position = Vector3(p[0], p[1], p[2]); main.cam.cam.look_at(Vector3(o[0], o[1], o[2]))
+		await get_tree().process_frame; await photo("w%d" % i); i += 1
+	get_tree().quit()
+
+func plongeon() -> void:
+	Reglages.cinema = 0; Reglages.secousses = false; Reglages.qualite = 1; Reglages.applique()
+	await main.charge("piscine"); var p: Perso = main.perso; var rendu: bool = OS.get_environment("RENDU") != ""
+	main.cam.set_process(not rendu)
+	p.blessure.connect(func(t: String) -> void: print("      >> ", t))
+	for cas in [["bord", Vector3(-3, 0.35, -16.3), 0.35], ["4 m", Vector3(1.0, 4.3, -19.6), 4.2], ["7,7 m", Vector3(-5, 7.8, -20), 7.7]]:
+		p.revivre(cas[1], 0.0); await pas(20); p.entree = Vector2(0, 1); p.courir = true
+		var i := 0; var vm := 0.0; var mini := 9.0; var n := 0
+		while i < 900:
+			await get_tree().physics_frame; i += 1
+			if p.etat == Perso.E.DEBOUT and p.global_position.z > (-17.9 if cas[0] != "bord" else -16.0) and p.is_on_floor(): p.sauter()
+			vm = maxf(vm, -p.vitesse().y); mini = minf(mini, p.centre().y)
+			if p.etat == Perso.E.CHUTE: p.entree = Vector2.ZERO
+			if rendu and cas[0] == "4 m" and p.etat == Perso.E.CHUTE and i % 20 == 0 and n < 6:
+				var c := p.centre(); c.y = maxf(c.y, 0.0); main.cam.cam.global_position = c + Vector3(3.6, 0.9, 1.6); main.cam.cam.look_at(c); await photo("n%d" % n); n += 1
+		print(cas[0], " : vitesse max ", snappedf(vm, 0.1), " fond atteint ", snappedf(mini, 0.1), " | apres : centre ", p.centre().snapped(Vector3.ONE * 0.1), " tete ", snappedf(p.membres["head"].global_position.y, 0.01), " immerge ", snappedf(p.immerge, 0.01), " pv ", snappedf(p.pv, 1), " casses ", p.casses.keys(), " mort ", p.mort)
+	# nage
+	p.revivre(Vector3(0, -0.6, 0), 0.0); await pas(200)
+	var c0 := p.centre(); p.entree = Vector2(-1, 0); p.courir = false
+	for k in 4:
+		await pas(110)
+		if rendu: var c := p.centre(); main.cam.cam.global_position = c + Vector3(-0.8, 0.9, 2.6); main.cam.cam.look_at(c); await photo("n%d" % (6 + k))
+	print("nage : ", snappedf(p.centre().distance_to(c0) / (440 / 120.0), 0.01), " m/s tete ", snappedf(p.membres["head"].global_position.y, 0.01))
+	var att := 0
+	while p.sortie == Vector3.INF and att < 1600: await get_tree().physics_frame; att += 1
+	print("bord trouve apres ", att / 120.0, " s : ", p.sortie, " relevable ", p.peut_se_relever())
+	p.entree = Vector2.ZERO; p.se_relever()
+	for k in 2:
+		await pas(90)
+		if rendu: var c := p.centre(); main.cam.cam.global_position = c + Vector3(2.2, 0.9, 2.2); main.cam.cam.look_at(c); await photo("n%d" % (10 + k))
+	await pas(300); print("dehors : etat ", p.etat, " ", p.global_position, " mouille ", p.mouille)
+	for t in ["bouteille", "canard", "caisse", "baril", "chaise_plastique", "masse"]: main.monde.pose(t, 0, 0, 2.0).sleeping = false
+	await pas(1100); for o in main.monde.objets.get_children(): print("   ", o.type, " y ", snappedf(o.global_position.y, 0.01))
+	get_tree().quit()
+
+func lieux3() -> void:
+	Reglages.cinema = 0; Reglages.secousses = false
+	var ev := []
+	await main.charge("falaise"); var p: Perso = main.perso; main.cam.set_process(false)
+	p.blessure.connect(func(t: String) -> void: ev.append("%s @%s i%.2f v%.1f" % [t, p.centre().snapped(Vector3.ONE * 0.1), p.immerge, p.v_max]))
+	for k in 3:
+		ev.clear(); p.revivre(Vector3([-14.0, 3.6, 3.6][k], 12.6, -9.0), 0.0); await pas(30)
+		p.entree = Vector2(0, 1); p.courir = k > 0; var i := 0; var vm := 0.0; var y0 := p.global_position.y
+		while i < 1500 and p.immerge < 0.4:
+			await get_tree().physics_frame; i += 1; vm = maxf(vm, -p.vitesse().y)
+			if p.etat == Perso.E.DEBOUT and p.global_position.z > [3.4, 4.7, 99.0][k] and p.is_on_floor(): p.sauter()
+		var zp := p.centre(); var pv := p.pv
+		await pas(700)
+		print("falaise ", k, " t ", i, " entree ", zp.snapped(Vector3.ONE * 0.1), " v ", snappedf(vm, 0.1), " pv ", int(pv), " puis ", p.centre().snapped(Vector3.ONE * 0.1), " etat ", p.etat, " immerge ", snappedf(p.immerge, 0.01), " ", ev)
+	p.entree = Vector2.ZERO
+	await main.charge("nuit"); p = main.perso; main.cam.set_process(false)
+	p.blessure.connect(func(t: String) -> void: ev.append(t))
+	for k in 2:
+		ev.clear(); p.revivre(Vector3(0, 0.1, [2.2, -2.2][k]), 0.0); var i := 0; var vm := 0.0
+		while i < 3000 and p.etat == Perso.E.DEBOUT: await get_tree().physics_frame; i += 1
+		for j in 400: await get_tree().physics_frame; vm = maxf(vm, p.vitesse().length())
+		print("nuit ", k, " percute apres ", snappedf(i / 120.0, 0.1), " s, v ", snappedf(vm, 0.1), " pv ", int(p.pv), " ", p.centre().snapped(Vector3.ONE * 0.1), " ", ev)
+	p.revivre(Vector3(17.0, 0.3, 6.4), PI * 0.5); p.entree = Vector2.ZERO; await pas(30)
+	await main.charge("usine"); p = main.perso; main.cam.set_process(false)
+	p.revivre(Vector3(-0.8, 0.1, -4.9), -PI * 0.5); await pas(20); p.entree = Vector2(-1, 0); await pas(1100); print("usine escalier -> ", p.global_position.snapped(Vector3.ONE * 0.1), " etat ", p.etat); p.entree = Vector2.ZERO
+	await main.charge("crash"); p = main.perso; main.cam.set_process(false)
+	for m in main.monde.get_children(): if m is Machine and m.genre in ["catapulte", "voiture", "canon"]:
+		p.revivre(m.global_position + Vector3(0, 0.1, 3.0), 0.0); await pas(20); m.utilise(p); var h := 0.0; var vm := 0.0
+		for j in 900: await get_tree().physics_frame; h = maxf(h, p.centre().y); vm = maxf(vm, p.vitesse().length())
+		print("machine ", m.genre, " hauteur ", snappedf(h, 0.1), " v ", snappedf(vm, 0.1), " finit ", p.centre().snapped(Vector3.ONE * 0.1), " pv ", int(p.pv))
+	get_tree().quit()
+
+func relief() -> void:
+	await main.charge(OS.get_environment("CARTE")); await pas(5)
+	var w: PhysicsDirectSpaceState3D = main.monde.get_world_3d().direct_space_state
+	for x in [-14.0, -9.0, -6.0, -3.0, 0.0, 2.0, 4.0, 6.0, 10.0]:
+		var l := []
+		for i in 26:
+			var z := -5.0 + i * 1.0; var r := w.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 11.4 if z > -3 else 20.0, z), Vector3(x, -8, z), 1)); l.append("%.1f %s" % [r.position.y, r.collider.get_index()] if r else "--")
+		print("x ", x, " z -5.. ", l)
+	get_tree().quit()
+
+func mur() -> void:
+	await main.charge("usine"); await pas(5)
+	var w: PhysicsDirectSpaceState3D = main.monde.get_world_3d().direct_space_state
+	for z in [-5.6, -5.3, -4.9, -4.5, -4.2]: for y in [0.3, 1.0]:
+		var r := w.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(2, y, z), Vector3(-9, y, z), 1 | 32))
+		if r: print(z, " ", y, " x ", snappedf(r.position.x, 0.01), " ", r.collider.get_parent().name, " ", r.collider.name, " ", r.collider.get_meta("matiere", ""))
+	get_tree().quit()
+
+func piste() -> void:
+	await main.charge("falaise"); var p: Perso = main.perso; main.cam.set_process(false)
+	p.revivre(Vector3(2.5, 12.6, -9.0), 0.0); await pas(30); p.entree = Vector2(0, 1)
+	for i in 40:
+		await pas(30); print(p.global_position.snapped(Vector3.ONE * 0.01), " ", p.etat, " sol ", p.is_on_floor(), " ", p.raison if "raison" in p else "")
+		if p.etat == Perso.E.CHUTE: break
+	get_tree().quit()
+
+func portees() -> void:
+	Reglages.cinema = 0; await main.charge("combat"); var p: Perso = main.perso; main.adversaire(0); await pas(5); var q: Perso = main.monde.adversaire
+	for c in ["crochet", "uppercut", "pied_haut", "pied_bas"]:
+		for d in [0.75, 1.0, 1.3, 1.6]:
+			seed(5); p.revivre(Vector3(0, 1.03, -4.6), 0.0); q.revivre(Vector3(0, 1.03, -4.6 + d), PI); await pas(30)
+			var pv := q.pv; p.combat.frappe(c); var best := 9.0; var bt := 0.0; var o := Vector3.ZERO; var z := ""; var dd := 0.0; var bm := Vector3.ZERO
+			for i in 200:
+				await get_tree().physics_frame
+				if p.combat.coup == "": break
+				var b := p.combat.bout_membre()
+				for n in ["head", "spine_03", "spine_02", "calf_l", "calf_r", "thigh_l", "thigh_r"]:
+					var e := b.distance_to(q.point(n)); if e < best: best = e; bt = p.combat.t; z = n; dd = p.global_position.distance_to(q.global_position); bm = p.to_local(b)
+			print("%-10s d %.2f  mini %.2f vers %-8s a t %.2f (contact %.2f) corps %.2f pied/poing %s touche %s" % [c, d, best, z, bt, p.combat.infos(c).contact, dd, bm.snapped(Vector3.ONE * 0.01), q.pv < pv])
+	get_tree().quit()
+
+func pied() -> void:
+	Reglages.cinema = 0; await main.charge("combat"); var p: Perso = main.perso; main.adversaire(0); await pas(5); var q: Perso = main.monde.adversaire
+	p.revivre(Vector3(0, 1.03, -4.6), 0.0); q.revivre(Vector3(0, 1.03, -3.6), PI); await pas(30); p.combat.frappe("pied_haut")
+	for i in 110:
+		await get_tree().physics_frame
+		if i % 6 == 0: print(snappedf(p.combat.t, 0.01), " pied ", p.to_local(p.combat.bout_membre()).snapped(Vector3.ONE*0.01), " hanche ", p.to_local(p.point("thigh_r")).snapped(Vector3.ONE*0.01), " but ", p.to_local(p.combat.point_impact(q)).snapped(Vector3.ONE*0.01), " etat ", q.etat, " rate ", p.combat.rate)
+	get_tree().quit()
+
+func jets() -> void:
+	Reglages.cinema = 0; await main.charge("combat"); var p: Perso = main.perso; main.adversaire(0); await pas(5); var q: Perso = main.monde.adversaire
+	for t in ["chaise", "bouteille", "caisse_plastique", "extincteur"]:
+		for d in [2.0, 3.0]:
+			p.revivre(Vector3(0, 1.03, -5.0), 0.0); q.revivre(Vector3(0, 1.03, -5.0 + d), PI); await pas(20)
+			var a: Objet = main.monde.pose(t, 0, -4, 1.3); p.combat.prend_objet(a); await pas(40); p.combat.frappe("lancer"); var m := 9.0; var v := 0.0; var h := Vector3.ZERO
+			for i in 240:
+				await get_tree().physics_frame
+				if not is_instance_valid(a): break
+				if p.combat.porte_objet == null:
+					var e := a.global_position.distance_to(q.centre()); if e < m: m = e; v = a.linear_velocity.length(); h = a.global_position
+			print(t, " d ", d, " passe a ", snappedf(m, 0.01), " v ", snappedf(v, 0.1), " en ", h.snapped(Vector3.ONE * 0.1), " etat ", q.etat, " pv ", int(q.pv))
 	get_tree().quit()

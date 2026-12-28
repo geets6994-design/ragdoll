@@ -18,3 +18,7 @@ blender/__pycache__/
 *.keystore
 build/
 blender/*.blend1
+game/assets/modeles/*.jpg
+game/assets/modeles/*.jpg.import
+game/assets/modeles/*.png
+game/assets/modeles/*.png.import

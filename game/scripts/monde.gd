@@ -12,6 +12,13 @@ var adversaire: Perso
 var para: Parachute
 var avion: Node3D
 var t_saut := -1.0
+var eau: Eau
+var anime: Array[ShaderMaterial] = []    # matieres qui suivent le temps
+var temps := 0.0
+var ciel := "ciel"
+var helices: Array[Node3D] = []
+var circule: Array = []
+var vitres: Material
 
 func construit(n: String) -> void:
 	nom = n
@@ -23,9 +30,13 @@ func construit(n: String) -> void:
 		"combat": combat()
 		"crash": crash()
 		"parachute": saut()
+		"piscine": Lieux.piscine(self)
+		"usine": Lieux.usine(self)
+		"falaise": Lieux.falaise(self)
+		"nuit": Lieux.nuit(self)
 	qualite()
 	Reglages.change.connect(qualite)
-	Sons.ambiance_de({"entrepot": "entrepot", "parachute": "avion"}.get(n, "vent"))
+	Sons.ambiance_de({"entrepot": "entrepot", "parachute": "avion", "piscine": "piscine", "falaise": "mer", "nuit": "pluie", "usine": "entrepot"}.get(n, "vent"))
 
 func qualite() -> void:
 	var q: int = Reglages.qualite
@@ -34,7 +45,9 @@ func qualite() -> void:
 	env.ssao_enabled = q >= 1
 	env.ssil_enabled = q >= 2
 	env.glow_enabled = q >= 1
-	env.volumetric_fog_enabled = q >= 2 and nom == "entrepot"
+	env.ssr_enabled = q >= 1 and nom in ["nuit", "usine", "piscine", "entrepot", "ring"]
+	env.ssr_max_steps = 56 if q == 1 else 160; env.ssr_fade_in = 0.08; env.ssr_fade_out = 1.2; env.ssr_depth_tolerance = 0.35
+	env.volumetric_fog_enabled = q >= 2 and nom in ["entrepot", "usine", "nuit"]
 	for l in get_tree().get_nodes_in_group("lampes"): l.shadow_enabled = q >= 2
 
 func lumiere(rot: Vector3, e: float, c: Color) -> void:
@@ -51,7 +64,7 @@ func lumiere(rot: Vector3, e: float, c: Color) -> void:
 	env.background_mode = Environment.BG_SKY
 	var s := Sky.new()
 	var p := PanoramaSkyMaterial.new()
-	p.panorama = load("res://assets/textures/ciel.hdr")
+	p.panorama = load("res://assets/textures/%s.hdr" % ciel)
 	s.sky_material = p
 	s.radiance_size = Sky.RADIANCE_SIZE_256
 	env.sky = s
@@ -95,12 +108,13 @@ func decor(n: String) -> void:
 		if k.has("rampe"):
 			var a := Vector3(k.rampe[0][0], k.rampe[0][1], k.rampe[0][2]); var b := Vector3(k.rampe[1][0], k.rampe[1][1], k.rampe[1][2])
 			var r := corps_fixe(mat, 16)
+			if b.x < a.x: var e := a; a = b; b = e
 			var d := b - a
 			bloc(r, (a + b) * 0.5 - Vector3(-d.y, d.x, 0).normalized() * 0.1, Vector3(d.length(), 0.2, k.w), Vector3(0, 0, atan2(d.y, d.x)))
 			# garde-corps de chaque cote : on ne passe plus au travers
-			if n == "entrepot":
+			if n == "entrepot" or k.has("garde"):
 				var g := corps_fixe(mat, 1)
-				for c in [-1.0, 1.0]: bloc(g, (a + b) * 0.5 + Vector3(0.28, 0.6, c * (k.w * 0.5 + 0.03)), Vector3(d.length() - 0.7, 0.85, 0.05), Vector3(0, 0, atan2(d.y, d.x)))
+				for c in [-1.0, 1.0]: bloc(g, (a + b) * 0.5 + Vector3(0.28 * signf(d.y), 0.6, c * (k.w * 0.5 + 0.03)), Vector3(d.length() - 0.7, 0.85, 0.05), Vector3(0, 0, atan2(d.y, d.x)))
 			continue
 		var cle := mat + ("_m" if k.has("marche") else "")
 		if not corps.has(cle): corps[cle] = corps_fixe(mat, 32 if k.has("marche") else 1)
@@ -237,8 +251,9 @@ func crash() -> void:
 	var c := pose("canon", -8, 0, 0, 90, true); c.position.y = Objet.info("canon").taille[1] * 0.5
 	machine("canon", "Canon", -8, 0, 90, 3.2)
 	var cat := machine("catapulte", "Catapulte", -24, 14, 90, 3.4)
-	var b := Node3D.new(); cat.add_child(b); b.position = Vector3(0, 1.55, -0.4); cat.bras = b
-	for q in [[Vector3(0, 0, -1.4), Vector3(0.22, 0.16, 4.6), "bois_fonce"], [Vector3(0, 0.02, -3.4), Vector3(1.1, 0.08, 1.0), "plancher"], [Vector3(0, 0, 0.0), Vector3(1.5, 0.14, 0.14), "acier"], [Vector3(0, -0.2, 0.8), Vector3(0.7, 0.7, 0.6), "beton_clair"]]: b.add_child(cube(q[0], q[1], q[2]))
+	var mc := Lieux.modele(cat, "catapulte", Transform3D(), "bois", 1, ["bras"])
+	var b := Node3D.new(); cat.add_child(b); b.position = Vector3(0.05, 1.04, 0.78); cat.bras = b
+	mc.find_child("bras*", true, false).reparent(b, false)
 	var mar := machine("marteau", "", 24, 16, 90, 0.0)
 	var piv := AnimatableBody3D.new(); piv.sync_to_physics = false; piv.collision_layer = 1; piv.collision_mask = 0; piv.set_meta("matiere", "metal")
 	mar.add_child(piv); piv.position.y = 6.3; mar.bras = piv
@@ -287,25 +302,22 @@ func saut() -> void:
 			var a := j * N + i
 			for q in [a, a + 1, a + N, a + 1, a + N + 1, a + N]: st.add_index(q)
 	st.generate_tangents()
-	var sol := MeshInstance3D.new(); sol.mesh = st.commit(); sol.material_override = Matieres.de("herbe"); add_child(sol)
+	var sol := MeshInstance3D.new(); sol.mesh = st.commit(); add_child(sol)
+	var mt := ShaderMaterial.new(); mt.shader = load("res://scripts/campagne.gdshader"); mt.set_shader_parameter("pre", Matieres.tex("leafy_grass", "diff")); mt.set_shader_parameter("relief", Matieres.tex("leafy_grass", "nor")); mt.set_shader_parameter("roche", Matieres.tex("aerial_grass_rock", "diff"))
+	var bn := Eau.bruit_normal(0.01, 0.0); bn.normalize = true; mt.set_shader_parameter("bruit", bn)
+	var im := Image.create(400, 400, false, Image.FORMAT_R8)
+	for j in 400:
+		for i in 400: im.set_pixel(i, j, Color(smoothstep(0.13, 0.24, br.get_noise_2d((i * 18.0 - 3600.0) * 3.0, (j * 18.0 - 3600.0) * 3.0)), 0, 0))
+	mt.set_shader_parameter("foret", ImageTexture.create_from_image(im)); sol.material_override = mt
 	var cs := corps_fixe("herbe"); var c := CollisionShape3D.new(); var hm := HeightMapShape3D.new(); hm.map_width = N; hm.map_depth = N; hm.map_data = hs; c.shape = hm; c.scale = Vector3.ONE * pas; cs.add_child(c)
 	var loin := MeshInstance3D.new(); var pl := PlaneMesh.new(); pl.size = Vector2(60000, 60000); loin.mesh = pl; loin.position.y = -6.0
-	var ml := StandardMaterial3D.new(); ml.albedo_color = Color(0.27, 0.31, 0.12); ml.roughness = 1.0; loin.material_override = ml; loin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(loin)
+	loin.material_override = mt; loin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(loin)
 	# foret
-	var arbre := SurfaceTool.new(); arbre.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 4:
-		var co := CylinderMesh.new(); co.top_radius = 0.05; co.bottom_radius = 2.3 - k * 0.45; co.height = 3.2; co.radial_segments = 9; co.rings = 1; co.cap_top = false
-		arbre.append_from(co, 0, Transform3D(Basis(Vector3.UP, k * 0.7), Vector3(0, 3.0 + k * 1.9, 0)))
-	var me := arbre.commit(); var mv := StandardMaterial3D.new(); mv.albedo_texture = Matieres.tex("leafy_grass", "diff"); mv.albedo_color = Color(0.5, 0.62, 0.42); mv.roughness = 1.0; mv.uv1_scale = Vector3(4, 3, 1); me.surface_set_material(0, mv)
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = me; mm.use_colors = false
-	var al := RandomNumberGenerator.new(); al.seed = 5; var L: Array[Transform3D] = []
-	while L.size() < (900 if Reglages.mobile else 3200):
-		var x := al.randf_range(-1300, 1300); var z := al.randf_range(-1300, 1300)
-		if Vector2(x, z).length() < 90 or br.get_noise_2d(x * 3.0, z * 3.0) < 0.02: continue
-		var e := al.randf_range(0.7, 1.5); L.append(Transform3D(Basis(Vector3.UP, al.randf() * TAU).scaled(Vector3(e, e * al.randf_range(0.9, 1.25), e)), Vector3(x, haut.call(x, z) - 0.6, z)))
-	mm.instance_count = L.size()
-	for i in L.size(): mm.set_instance_transform(i, L[i])
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; add_child(mi)
+	Lieux.arbres(self, func(al: RandomNumberGenerator) -> Vector3:
+		for k in 60:
+			var x := al.randf_range(-1300, 1300); var z := al.randf_range(-1300, 1300)
+			if Vector2(x, z).length() > 85 and br.get_noise_2d(x * 3.0, z * 3.0) > 0.17 + al.randf() * 0.08: return Vector3(x, haut.call(x, z) - 0.5, z)
+		return Vector3(0, -80, 0), [1200, 4200, 8000][Reglages.qualite], 5)
 	# cible
 	for r in [[12.0, Color(0.9, 0.9, 0.88)], [9.0, Color(0.75, 0.15, 0.08)], [6.0, Color(0.9, 0.9, 0.88)], [3.0, Color(0.75, 0.15, 0.08)]]:
 		var d := MeshInstance3D.new(); var y := CylinderMesh.new(); y.top_radius = r[0]; y.bottom_radius = r[0]; y.height = 0.02; y.radial_segments = 48; d.mesh = y; d.position.y = 0.02 + (12.0 - r[0]) * 0.004
@@ -315,12 +327,20 @@ func saut() -> void:
 	var la := OmniLight3D.new(); la.light_energy = 1.6; la.omni_range = 7.0; la.light_color = Color(1.0, 0.9, 0.75); la.position = Vector3(0, H + 2.3, -4.5); add_child(la)
 	var lb: OmniLight3D = la.duplicate(); lb.position.z = 0.5; add_child(lb)
 	avion = Node3D.new(); add_child(avion); avion.position.y = H
-	decor("avion")
-	for x in get_children():
-		if x is StaticBody3D and x != cs and x.get_meta("matiere", "") in ["metal"]: x.reparent(avion, false)
-	var der := get_child(get_child_count() - 1)
-	for x in get_children():
-		if String(x.name).begins_with("avion") and x is Node3D and x != avion: x.reparent(avion, false)
+	var av := get_child_count()
+	decor("soute")
+	for x in get_children().slice(av): x.reparent(avion, false); (x as Node3D).position.z -= 3.2
+	var an := Lieux.modele(avion, "antonov", Transform3D())
+	for i in 4:
+		var h := an.find_child("helice_%d" % i, true, false) as Node3D
+		if h: helices.append(h)
+	for q in [["caisse_mil", -0.55, -8.6, 90], ["caisse_mil", -0.55, -10.4, 90], ["grande_caisse", 0.5, -10.6, 4]]: pose(q[0], q[1], q[2], H + 0.02, q[3], true).reparent(avion, false)
+
+func _process(dt: float) -> void:
+	for i in helices.size(): helices[i].rotate_z(dt * (31.0 + i))
+	temps += dt
+	for q in circule: Lieux.roule(self, q, dt)
+	for m in anime: m.set_shader_parameter("temps", temps)
 
 func _physics_process(dt: float) -> void:
 	if nom != "parachute" or not avion: return
@@ -438,6 +458,9 @@ func tour(kit: Dictionary, t: Transform3D, etages: int, teinte: Color, detail: b
 		var m := MeshInstance3D.new()
 		m.mesh = kit["rdc"] if i < 0 else kit["corniche"] if i == etages else kit["etage"]
 		m.transform = t * Transform3D(Basis(), Vector3(0, 0.0 if i < 0 else 3.7 + 3.2 * i, 0))
+		if vitres:
+			for s in m.mesh.get_surface_count():
+				if String(m.mesh.surface_get_material(s).resource_name).ends_with("glass"): m.set_surface_override_material(s, vitres)
 		if teinte != Color.WHITE:
 			for s in m.mesh.get_surface_count():
 				var o: StandardMaterial3D = m.mesh.surface_get_material(s)

@@ -74,8 +74,6 @@ for x,y,r in((0,24,2.4),(9,24,1.7),(-9,24,1.7)):
     cyl((x+r*.86*math.cos(a),y+r*.86*math.sin(a),.79),(x+r*math.cos(a),y+r*math.sin(a),.8),.008,'zinc',5)
   bpy.ops.mesh.primitive_cylinder_add(radius=r*.87,depth=.02,vertices=40,location=(x,y,.79));o=bpy.context.object;o.data.materials.append(mat('toile_noire'));O.L.append(o)
 # support de catapulte et portique du marteau
-box((-24,-14,.35),(4.2,1.8,.3),'bois_fonce',.03,k='bois')
-for s in(-1,1):box((-24.4,-14+s*.7,1.0),(.25,.2,1.4),'bois_fonce',.02,k='bois')
 for s in(-1,1):box((24,-16+s*3.2,3.2),(.5,.4,6.4),'acier',.02,k='metal')
 box((24,-16,6.5),(.6,7.2,.4),'acier_jaune',.02,k='metal')
 # rampe de lancement

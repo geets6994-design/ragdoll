@@ -5,6 +5,7 @@ uniform sampler2D couleur : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic;
 uniform vec4 teinte : source_color = vec4(1.0);
 uniform vec3 vent = vec3(0.0);
+uniform float mouille = 0.0;
 
 void vertex() {
 	float f = length(vent);
@@ -24,8 +25,8 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = texture(couleur, UV).rgb * teinte.rgb;
+	ALBEDO = texture(couleur, UV).rgb * teinte.rgb * mix(1.0, 0.62, mouille);
 	NORMAL_MAP = texture(relief, UV).rgb;
-	ROUGHNESS = 0.93;
+	ROUGHNESS = mix(0.93, 0.42, mouille);
 	SPECULAR = 0.25;
 }

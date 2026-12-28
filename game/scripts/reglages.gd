@@ -9,6 +9,7 @@ var qualite := 1      # 0 leger, 1 normal, 2 beau
 var volume := 0.9
 var sensibilite := 1.0
 var secousses := true
+var cinema := 1       # 0 jamais, 1 les beaux coups, 2 tous
 var mobile := OS.has_feature("mobile")
 
 func _ready() -> void:
@@ -17,7 +18,7 @@ func _ready() -> void:
 	qualite = 0 if mobile else 1 if deck else 2
 	var c := ConfigFile.new()
 	if c.load(F) == OK:
-		for k in ["chute", "gore", "invincible", "qualite", "volume", "sensibilite", "secousses"]:
+		for k in ["chute", "gore", "invincible", "qualite", "volume", "sensibilite", "secousses", "cinema"]:
 			set(k, c.get_value("jeu", k, get(k)))
 	applique()
 
@@ -25,7 +26,7 @@ func regle(k: String, v) -> void:
 	set(k, v)
 	applique()
 	var c := ConfigFile.new()
-	for q in ["chute", "gore", "invincible", "qualite", "volume", "sensibilite", "secousses"]:
+	for q in ["chute", "gore", "invincible", "qualite", "volume", "sensibilite", "secousses", "cinema"]:
 		c.set_value("jeu", q, get(q))
 	var e := c.save(F)
 	if e != OK:

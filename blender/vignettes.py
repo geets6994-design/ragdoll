@@ -1,10 +1,11 @@
-import bpy,glob,os,math
+import bpy,glob,os,math,sys
 from mathutils import Vector
-N=[os.path.basename(f)[:-4] for f in sorted(glob.glob('../game/assets/objets/*.glb')) if not f.endswith('_casse.glb')]
+N=[os.path.basename(f)[:-4] for f in sorted(glob.glob('../game/assets/objets/*.glb')) if not f.endswith('_casse.glb') and 'pieces' not in f]
 os.makedirs('../game/assets/vignettes',exist_ok=True)
 for n in N:
+  if sys.argv[1:] and n not in sys.argv[1:]:continue
   if n in('vitre','lampe','lampadaire'):continue
-  bpy.ops.wm.read_factory_settings(use_empty=True);bpy.ops.import_scene.gltf(filepath=f'../game/assets/objets/{n}.glb');S=bpy.context.scene
+  bpy.ops.wm.read_factory_settings(use_empty=True);bpy.ops.import_scene.gltf(filepath=f'../game/assets/objets/{n}.glb' if n!='voiture' else '../game/assets/modeles/voiture.glb');S=bpy.context.scene
   o=[x for x in bpy.data.objects if x.type=='MESH'][0];r=max(o.dimensions)*.5;R=o.dimensions.length*.5
   S.render.engine='CYCLES';S.cycles.samples=20;S.cycles.use_denoising=False;S.render.film_transparent=True;S.render.resolution_x=S.render.resolution_y=160;S.view_settings.view_transform='Standard'
   w=bpy.data.worlds.new('w');S.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(.9,.93,1,1);w.node_tree.nodes['Background'].inputs[1].default_value=.9
