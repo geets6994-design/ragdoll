@@ -1,0 +1,58 @@
+config_version=5
+
+[application]
+config/name="Ragdoll"
+config/version="0.1"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.5", "Forward Plus")
+config/icon="res://icon.png"
+boot_splash/bg_color=Color(0.05, 0.055, 0.065, 1)
+boot_splash/show_image=false
+
+[autoload]
+Reglages="*res://scripts/reglages.gd"
+Sons="*res://scripts/sons.gd"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/size/mode=3
+window/size/mode.android=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[importer_defaults]
+texture={
+"compress/mode": 2,
+"mipmaps/generate": true
+}
+
+[input_devices]
+pointing/emulate_touch_from_mouse=false
+
+[layer_names]
+3d_physics/layer_1="decor"
+3d_physics/layer_2="objets"
+3d_physics/layer_3="perso"
+3d_physics/layer_4="corps"
+3d_physics/layer_5="rampes"
+
+[physics]
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=6
+3d/physics_engine="Jolt Physics"
+jolt_physics_3d/simulation/velocity_steps=12
+jolt_physics_3d/simulation/position_steps=4
+
+[rendering]
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+textures/vram_compression/import_s3tc_bptc=true
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=1
+anti_aliasing/quality/msaa_3d=1
+textures/default_filters/anisotropic_filtering_level=3

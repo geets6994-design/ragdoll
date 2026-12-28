@@ -1,0 +1,19 @@
+game/.godot/
+game/override.cfg
+# textures extraites des .glb a chaque import
+game/assets/*.png
+game/assets/*.png.import
+game/assets/*.jpg
+game/assets/*.jpg.import
+game/assets/objets/*.jpg
+game/assets/objets/*.jpg.import
+game/assets/objets/*.png
+game/assets/objets/*.png.import
+game/assets/lieux/*.jpg
+game/assets/lieux/*.jpg.import
+game/assets/lieux/*.png
+game/assets/lieux/*.png.import
+blender/perso.blend
+blender/__pycache__/
+*.keystore
+build/

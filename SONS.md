@@ -1,0 +1,63 @@
+# Sons (freesound.org, licence CC0)
+
+- Bodyfall : https://freesound.org/s/614064/
+- Body fall_02.wav : https://freesound.org/s/346694/
+- Falling body hits the floor : https://freesound.org/s/673424/
+- Body fall.wav : https://freesound.org/s/417994/
+- S03-14 Punch & body fall; short.wav : https://freesound.org/s/675930/
+- BodyHit1.wav : https://freesound.org/s/685204/
+- Major punch : https://freesound.org/s/399183/
+- bone_flesh crush/ punch : https://freesound.org/s/144015/
+- Meaty Splosh : https://freesound.org/s/528834/
+- Bone Breaks (celery snaps) : https://freesound.org/s/574752/
+- Bone Snapping : https://freesound.org/s/819900/
+- BONE_BREAK_02 : https://freesound.org/s/449616/
+- BoneSnaping.mp3 : https://freesound.org/s/578874/
+- Bone Crack (1) : https://freesound.org/s/269025/
+- Neck Snap1.wav : https://freesound.org/s/652660/
+- watermelon rip squelch : https://freesound.org/s/739188/
+- Splatter - body falling apart.wav : https://freesound.org/s/344904/
+- blood squirt gob splash sponge.flac : https://freesound.org/s/453769/
+- Footsteps_Dirty_Concrete.wav : https://freesound.org/s/640531/
+- Wooden Hit : https://freesound.org/s/506718/
+- Wooden Planks 01.wav : https://freesound.org/s/537755/
+- Tablesmack.wav : https://freesound.org/s/674826/
+- DCA Wood Block Break and Fall.wav : https://freesound.org/s/651473/
+- Branch Cracking.wav : https://freesound.org/s/594382/
+- Tearing pieces of wood : https://freesound.org/s/628398/
+- R27-24-Crashes - Wood and Glass.wav : https://freesound.org/s/487134/
+- Glass Smash : https://freesound.org/s/848312/
+- Glass Crash : https://freesound.org/s/805170/
+- Breaking Glass 2 : https://freesound.org/s/540451/
+- Glass break hammer : https://freesound.org/s/784151/
+- Plate Break 1.wav : https://freesound.org/s/565642/
+- Mug smash.wav : https://freesound.org/s/632337/
+- glass - baby food jar - smashed on concrete.wav : https://freesound.org/s/447699/
+- barrelhits.wav : https://freesound.org/s/178838/
+- Metal Impact 2 : https://freesound.org/s/334679/
+- Oil Drum Soft Impact.wav : https://freesound.org/s/524817/
+- Hard metal impact : https://freesound.org/s/488589/
+- Metal Barrel Hit : https://freesound.org/s/795432/
+- Cardboard hit 02.wav : https://freesound.org/s/121188/
+- CardBoardBox2.wav : https://freesound.org/s/344546/
+- Toppling cardboard boxes in a garage : https://freesound.org/s/503661/
+- Hood Impact : https://freesound.org/s/329516/
+- Car_Door_Hit.wav : https://freesound.org/s/340539/
+- Car Crash (with Glass) : https://freesound.org/s/592388/
+- Cushion Impacts.wav : https://freesound.org/s/593948/
+- cushion : https://freesound.org/s/702072/
+- Soft Impact - Pillow Hit : https://freesound.org/s/872227/
+- Soft Fabric Rustle : https://freesound.org/s/850705/
+- Clothing Ruffle 01.wav : https://freesound.org/s/641383/
+- Fabric_Foley_1 : https://freesound.org/s/789038/
+- Chair fall down.wav : https://freesound.org/s/575538/
+- Dull_Thud_01.flac : https://freesound.org/s/616295/
+- Male Grunting In Pain : https://freesound.org/s/464486/
+- Grunt : https://freesound.org/s/578788/
+- Hurt - Oof : https://freesound.org/s/800984/
+- Oof (original) : https://freesound.org/s/719053/
+- Sadiquecat MKE600 - Pain - Oof 1 : https://freesound.org/s/818199/
+- Male Death Sound : https://freesound.org/s/554443/
+- city ambiance heavy snow wind.wav : https://freesound.org/s/617560/
+- Warehouse Ambience (Wind and such).mp3 : https://freesound.org/s/690009/
+- FallingWhoosh3 : https://freesound.org/s/842984/
