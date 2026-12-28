@@ -14,6 +14,7 @@ var seuil := 1e9
 var casse := false
 var repos := 0.6
 var petit := false
+var porte := false
 
 static func info(t: String) -> Dictionary:
 	if infos.is_empty():
@@ -62,7 +63,7 @@ static func cree(t: String, fixe := false) -> Objet:
 
 func commun() -> void:
 	collision_layer = 2
-	collision_mask = 1 | 2 | 4 | 8
+	collision_mask = 1 | 2 | 4 | 8 | 32
 	contact_monitor = true
 	max_contacts_reported = 4
 	var p := PhysicsMaterial.new()
@@ -84,6 +85,7 @@ func _integrate_forces(s: PhysicsDirectBodyState3D) -> void:
 			if o is Objet or o is Membre: vb = o.v_avant
 			var v := absf((v_avant + w_avant.cross(p - s.transform.origin) - vb).dot(s.get_contact_local_normal(i)))
 			if v > pire: pire = v; pp = p
+			if o is Perso and v > 2.0 and not porte: o.percute.call_deferred(v_avant, v * mass * 1.15, p)
 		if pire > 0.7:
 			choque(pire, pp)
 	v_avant = s.linear_velocity

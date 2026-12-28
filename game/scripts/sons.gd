@@ -6,12 +6,14 @@ var plats: Array[AudioStreamPlayer] = []
 var dernier := {}
 var ambiance: AudioStreamPlayer
 var chute: AudioStreamPlayer
+var tissu: AudioStreamPlayer
 
 func _ready() -> void:
 	for f in ResourceLoader.list_directory("res://assets/sons"):
 		if not f.ends_with(".ogg"): continue
 		var n: String = f.get_basename()
-		var c := n.get_slice("_", 0) if n.count("_") == 1 else n.substr(0, n.rfind("_"))
+		var fin := n.substr(n.rfind("_") + 1)
+		var c := n.substr(0, n.rfind("_")) if fin.is_valid_int() else n
 		if not banque.has(c): banque[c] = []
 		banque[c].append(load("res://assets/sons/" + f))
 	for i in 24:
@@ -27,6 +29,7 @@ func _ready() -> void:
 	chute.stream = boucle("chute")
 	chute.volume_db = -80
 	add_child(chute)
+	tissu = AudioStreamPlayer.new(); tissu.stream = boucle("tissu_vent"); add_child(tissu)
 
 func boucle(n: String) -> AudioStream:
 	var s: AudioStreamOggVorbis = banque[n][0].duplicate()
@@ -35,7 +38,7 @@ func boucle(n: String) -> AudioStream:
 
 func ambiance_de(n: String) -> void:
 	ambiance.stream = boucle(n)
-	ambiance.volume_db = -20 if n == "vent" else -24
+	ambiance.volume_db = {"vent": -20.0, "avion": -9.0, "air": -16.0}.get(n, -24.0)
 	ambiance.play()
 
 func joue(c: String, pos: Vector3, force := 1.0, grave := 1.0) -> void:
@@ -57,3 +60,10 @@ func vent_de_chute(v: float) -> void:
 	elif g <= 0.01 and chute.playing: chute.stop()
 	chute.volume_db = linear_to_db(maxf(g * 0.6, 0.0001))
 	chute.pitch_scale = 0.8 + g * 0.4
+
+func claque(v: float) -> void:
+	# le t-shirt qui claque
+	var g := clampf((v - 12.0) / 35.0, 0.0, 1.0)
+	if g > 0.01 and not tissu.playing: tissu.play()
+	elif g <= 0.01 and tissu.playing: tissu.stop()
+	tissu.volume_db = linear_to_db(maxf(g * 0.5, 0.0001)); tissu.pitch_scale = 1.0 + g * 0.7

@@ -61,3 +61,36 @@
 - city ambiance heavy snow wind.wav : https://freesound.org/s/617560/
 - Warehouse Ambience (Wind and such).mp3 : https://freesound.org/s/690009/
 - FallingWhoosh3 : https://freesound.org/s/842984/
+# Sons (freesound.org, licence CC0)
+
+- Gun (Pistol) Shot : https://freesound.org/s/844540/
+- Pistol Shot Sounds : https://freesound.org/s/825955/
+- A Glock handgun being cocked multiple times // with clicking foley at end : https://freesound.org/s/854459/
+- reload.mp3 : https://freesound.org/s/652632/
+- VisceralBulletImpacts.wav : https://freesound.org/s/423301/
+- GROSS IMPACT : https://freesound.org/s/641040/
+- 22 caliber with ricochet.wav : https://freesound.org/s/523403/
+- .22 ricochet.mp3 : https://freesound.org/s/148827/
+- Ricochet 2.wav : https://freesound.org/s/392975/
+- Brass bullet shell casing drop onto concrete, multiple takes : https://freesound.org/s/210102/
+- Punching : https://freesound.org/s/816107/
+- sound of a perforator : https://freesound.org/s/447155/
+- Apple Hits : https://freesound.org/s/470122/
+- Short Male Pain Sounds (kinda silly) : https://freesound.org/s/588557/
+- groan by adam.wav : https://freesound.org/s/387153/
+- [Ow] Sound : https://freesound.org/s/442602/
+- Medium Male Pain Grunts : https://freesound.org/s/610998/
+- Cannon boom : https://freesound.org/s/758072/
+- Explosion in a can : https://freesound.org/s/587887/
+- Jumping on a trampoline : https://freesound.org/s/563013/
+- trampoline bounce.wav : https://freesound.org/s/540276/
+- Parachute Opening.wav : https://freesound.org/s/596522/
+- Parachute Opening.wav : https://freesound.org/s/382675/
+- Engine Ignition Outside : https://freesound.org/s/818292/
+- auto car or van stop brake skid gravel short.flac : https://freesound.org/s/637161/
+- Car peels off : https://freesound.org/s/271337/
+- Man Screaming - Again : https://freesound.org/s/569083/
+- Bat_hit2 : https://freesound.org/s/851452/
+- Fabric Flapping : https://freesound.org/s/701647/
+- Airplane interior rumble landing announcement German 4 8 12.flac : https://freesound.org/s/577481/
+- Ambiance_Wind_Strong_Warehouse_Loop.wav : https://freesound.org/s/591664/

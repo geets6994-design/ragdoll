@@ -3,6 +3,7 @@ class_name Perso extends CharacterBody3D
 signal blessure(texte: String)
 signal mort_subite
 signal etat_change
+signal pv_change
 
 enum E { DEBOUT, TREBUCHE, CHUTE, RELEVE }
 const S2 := ["_l", "_r"]
@@ -72,10 +73,41 @@ var monde_y := 0.0
 var h_chute := 0.0
 var y_max := 0.0
 var dbg := {}
+var qui := "perso"
+var joueur := true
+var vivant_ia: IA
+var combat: Combat
+var pv := 100.0
+var solidite := {}                   # tiree a chaque chute : un meme choc ne casse pas toujours
+var pli := {}                        # os casses au milieu : rotation visible
+var balles := {}                     # zones touchees par balle
+var mal := ""                        # l'endroit qu'il tient
+var douleur := 0.0
+var t_sang := 0.0
+var os_sortis: Array[Node3D] = []
+var sonne := 0.0                     # assomme : les muscles ne repondent plus
+var secousse := Vector3.ZERO         # recul du buste quand il encaisse sans tomber
+var secousse_v := Vector3.ZERO
+var pendule := {"_l": [Vector2.ZERO, Vector2.ZERO], "_r": [Vector2.ZERO, Vector2.ZERO]}
+var v_prec := Vector3.ZERO
+var pied_h := {"_l": 0.0, "_r": 0.0}
+var regard := 0.0
+var penche := Vector2.ZERO
+var pilote: Object                   # parachute : commande le corps en l'air
+var tenu_par: Perso
+var rel_a := Vector3.ZERO
+var rel_b := Vector3.ZERO
+var _rg := {}
+var _rq := {}
+var _loc := {}
+var vent := Vector3.ZERO
+var vent_lisse := Vector3.ZERO
+var mat_habits: ShaderMaterial
+const DECOR := 1 | 32
 
 func _ready() -> void:
 	collision_layer = 4
-	collision_mask = 1 | 2 | 16
+	collision_mask = 1 | 2 | 4 | 16
 	floor_snap_length = 0.35
 	floor_max_angle = deg_to_rad(52)
 	var cs := CollisionShape3D.new()
@@ -83,7 +115,7 @@ func _ready() -> void:
 	cap3.radius = 0.27; cap3.height = 1.78
 	cs.shape = cap3; cs.position.y = 0.90; cs.name = "Capsule"
 	add_child(cs)
-	modele = load("res://assets/perso.glb").instantiate()
+	modele = load("res://assets/%s.glb" % qui).instantiate()
 	add_child(modele)
 	sk = modele.find_children("*", "Skeleton3D", true, false)[0]
 	var ap: AnimationPlayer = modele.find_children("*", "AnimationPlayer", true, false)[0]
@@ -100,11 +132,16 @@ func _ready() -> void:
 	for i in sk.get_bone_count(): os_id[sk.get_bone_name(i)] = i
 	for i in sk.get_bone_count():
 		var n := sk.get_bone_name(i)
-		if n in ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head"] or n.rstrip("lr").trim_suffix("_") in ["clavicle", "upperarm", "lowerarm", "hand", "thigh", "calf", "foot", "ball"]: suivis.append(n)
+		if n in ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head"] or n.rstrip("lr").trim_suffix("_") in ["clavicle", "upperarm", "upperarmb", "lowerarm", "lowerarmb", "hand", "thigh", "thighb", "calf", "calfb", "foot", "ball"]: suivis.append(n)
+	for i in sk.get_bone_count():
+		var n := sk.get_bone_name(i)
+		_rg[n] = sk.get_bone_global_rest(i); _rq[n] = _rg[n].basis.get_rotation_quaternion(); _loc[n] = sk.get_bone_rest(i).origin
 	habille()
 	doigts()
 	cale_phases()
 	cree_corps()
+	combat = Combat.new(); combat.p = self
+	add_to_group("persos")
 	echantillonne(0.0)
 	applique_pose()
 
@@ -131,33 +168,66 @@ func habille() -> void:
 				"yeux":
 					x.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS; x.roughness = 0.06
 				"habits":
+					if qui == "perso": mat_habits = ShaderMaterial.new()
 					x.roughness = 0.93; x.metallic_specular = 0.25; x.albedo_color = Color(0.86, 0.87, 0.9)
 					x.cull_mode = BaseMaterial3D.CULL_DISABLED
 				"chaussures": x.roughness = 0.75
+			if String(m.name).begins_with("habits") and mat_habits:
+				mat_habits.shader = load("res://scripts/tissu.gdshader")
+				mat_habits.set_shader_parameter("couleur", x.albedo_texture); mat_habits.set_shader_parameter("relief", x.normal_texture); mat_habits.set_shader_parameter("teinte", x.albedo_color)
+				m.set_surface_override_material(s, mat_habits)
+				m.extra_cull_margin = 0.4
+				continue
 			m.set_surface_override_material(s, x)
 
+# fermeture de chaque main : 0 a plat, 0.35 detendue, 1 poing serre
+var poing := {"_l": 0.35, "_r": 0.35}
+var poing_act := {"_l": -1.0, "_r": -1.0}
+var axes_doigts := {}
+
 func doigts() -> void:
-	# mains detendues : doigts legerement plies
-	for i in sk.get_bone_count():
-		var n := sk.get_bone_name(i)
-		var b := n.get_slice("_", 0)
-		if b in ["index", "middle", "ring", "pinky"]:
-			var k := int(n.get_slice("_", 1))
-			var g := sk.get_bone_global_rest(i).basis
-			var main := sk.get_bone_global_rest(os_id["hand_" + n.right(1)])
-			var l := (g.y).normalized()
-			var s := 1.0 if n.ends_with("_l") else -1.0
-			# axe de pliage : perpendiculaire au doigt et a la normale de la paume
-			var travers := (sk.get_bone_global_rest(os_id["pinky_01_" + n.right(1)]).origin - sk.get_bone_global_rest(os_id["index_01_" + n.right(1)]).origin).normalized()
-			var ang := [0.32, 0.42, 0.3][k - 1] as float
-			var q := Quaternion((g.inverse() * travers).normalized(), ang * -s)
-			sk.set_bone_pose_rotation(i, sk.get_bone_rest(i).basis.get_rotation_quaternion() * q)
+	for s in S2:
+		var idx := sk.get_bone_global_rest(os_id["index_01" + s]).origin
+		var pet := sk.get_bone_global_rest(os_id["pinky_01" + s]).origin
+		var mil := sk.get_bone_global_rest(os_id["middle_01" + s]).origin
+		var pg := sk.get_bone_global_rest(os_id["hand" + s]).origin
+		var travers := (pet - idx).normalized()
+		var long := (mil - pg).normalized()
+		var paume := travers.cross(long).normalized()     # vers l'interieur de la main
+		if s == "_r": paume = -paume
+		for f in ["index", "middle", "ring", "pinky", "thumb"]:
+			for k in 3:
+				var i: int = os_id["%s_0%d%s" % [f, k + 1, s]]
+				var g := sk.get_bone_global_rest(i).basis.orthonormalized()
+				var d := g.y
+				var ax := d.cross(paume).normalized()   # plier = amener le doigt vers la paume
+				var serre := 0.0
+				if k == 0: serre = {"index": 1.0, "middle": 0.0, "ring": -0.7, "pinky": -1.6}.get(f, 0.0)
+				axes_doigts[i] = [f, k, (g.inverse() * ax).normalized(), (g.inverse() * paume).normalized(), serre * (1.0 if s == "_l" else -1.0), sk.get_bone_rest(i).basis.get_rotation_quaternion(), s]
+	maj_doigts(1.0)
+
+func maj_doigts(k: float) -> void:
+	for s in S2:
+		var v: float = lerpf(poing_act[s], poing[s], k) if poing_act[s] >= 0 else poing[s]
+		if absf(v - poing_act[s]) < 0.004: continue
+		poing_act[s] = v
+		for i in axes_doigts:
+			var a: Array = axes_doigts[i]
+			if a[6] != s: continue
+			var ang := 0.0
+			if a[0] == "thumb": ang = [0.12, 0.35, 0.55][a[1]] * (0.35 + v)
+			else:
+				var r: float = {"index": 0.82, "middle": 1.0, "ring": 1.08, "pinky": 1.12}[a[0]]
+				ang = [1.25, 1.55, 1.0][a[1]] * v * r if v > 0.6 else [0.55, 0.85, 0.6][a[1]] * v * 1.9 * r
+			var q := Quaternion(a[2], ang)
+			if a[4] != 0.0: q = Quaternion(a[3], a[4] * 0.07) * q
+			sk.set_bone_pose_rotation(i, a[5] * q)
 
 # ------------------------------------------------------------------ animation
 func lit(n: String, t: float) -> Dictionary:
 	var a: Animation = anims[n]
 	var d := {}
-	t = fposmod(t, a.length) if n in ["repos", "marche", "course"] else clampf(t, 0, a.length)
+	t = fposmod(t, a.length) if n in ["repos", "marche", "course", "garde", "boite_l", "boite_r", "rampe"] else clampf(t, 0, a.length)
 	for o in suivis:
 		if pistes[n].has(o): d[o] = a.rotation_track_interpolate(pistes[n][o], t)
 		else: d[o] = sk.get_bone_rest(os_id[o]).basis.get_rotation_quaternion()
@@ -187,29 +257,321 @@ func cale_phases() -> void:
 		return bt
 	decal_course = f.call("course") - f.call("marche")
 
+func jambe_cassee() -> String:
+	var g := 0; var d := 0      # membres touches de chaque cote
+	for n in casses.keys() + balles.keys():
+		if n.begins_with("thigh") or n.begins_with("calf") or n.begins_with("foot"):
+			if n.ends_with("_l"): g += 1
+			else: d += 1
+	if casses.has("spine_02") or casses.has("pelvis") or g > 0 and d > 0: return "2"
+	return "_l" if g > 0 else "_r" if d > 0 else ""
+
+func vitesse_max() -> float:
+	var j := jambe_cassee()
+	if j == "2": return 0.42 if courir else 0.26
+	if j != "": return 1.25 if courir else 0.8
+	if combat.porte_perso: return 1.2
+	if combat.en_garde: return 2.6 if courir else 1.5
+	return 4.6 if courir else 1.75
+
 func echantillonne(dt: float) -> void:
 	t_repos += dt
 	var v := vit
-	var foulee: float = lerpf(1.71 * anims["marche"].length, 4.28 * anims["course"].length, clampf((v - 1.71) / 2.57, 0, 1))
-	foulee = maxf(foulee * clampf(v / 1.71, 0.55, 1.0), 0.6)
-	var av := phase
-	phase = fposmod(phase + v * dt / foulee, 1.0)
-	var r := lit("repos", t_repos)
-	if v > 0.05:
-		var m := lit("marche", phase * anims["marche"].length)
-		if v > 1.75: m = melange(m, lit("course", (phase + decal_course) * anims["course"].length), clampf((v - 1.75) / 2.2, 0, 1))
-		pose = melange(r, m, clampf(v / 1.1, 0, 1))
-		if (av < 0.12 and phase >= 0.12) or (av < 0.62 and phase >= 0.62):
-			Sons.joue("pas", global_position, 0.12 + v * 0.06)
-	else: pose = r
+	var j := jambe_cassee()
+	var r: Dictionary
+	if j == "2":
+		# les deux jambes : il rampe
+		phase = fposmod(phase + v * dt / 0.42, 1.0)
+		pose = lit("rampe", phase * anims["rampe"].length)
+	elif j != "":
+		var b := "boite" + j
+		phase = fposmod(phase + maxf(v, 0.0) * dt / (0.79 * anims[b].length), 1.0)
+		r = melange(lit("repos", t_repos), lit(b, 0.0), 0.55)
+		pose = melange(r, lit(b, phase * anims[b].length), clampf(v / 0.5, 0, 1))
+	else:
+		r = lit("garde", t_repos) if combat.en_garde else lit("repos", t_repos)
+		if combat.k_garde > 0.0 and combat.k_garde < 1.0: r = melange(lit("repos", t_repos), lit("garde", t_repos), combat.k_garde)
+		if v > 0.05:
+			var foulee: float = lerpf(1.71 * anims["marche"].length, 4.28 * anims["course"].length, clampf((v - 1.71) / 2.57, 0, 1))
+			foulee = maxf(foulee * lerpf(0.62, 1.0, clampf(v / 1.71, 0, 1)), 0.6)
+			var av := phase
+			phase = fposmod(phase + v * dt / foulee * combat.sens_marche, 1.0)
+			var m := lit("marche", phase * anims["marche"].length)
+			if v > 1.9: m = melange(m, lit("course", (phase + decal_course) * anims["course"].length), smoothstep(1.9, 3.6, v))
+			var k := smoothstep(0.0, 1.0, clampf(v / 1.0, 0, 1))
+			var av_pose := r
+			pose = melange(r, m, k)
+			if combat.k_garde > 0.0:
+				for o in ["spine_01", "spine_02", "spine_03", "neck_01", "head", "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r"]:
+					pose[o] = (pose[o] as Quaternion).slerp(av_pose[o], combat.k_garde)
+			if (av < 0.12 and phase >= 0.12) or (av < 0.62 and phase >= 0.62):
+				Sons.joue("pas", global_position, 0.12 + v * 0.06)
+		else: pose = r
 	bassin = pose["*"]
+
+# ------------------------------------------------------------------ retouches de pose (repere du squelette)
+func glob_pose(bout: String) -> Dictionary:
+	# rotations et positions globales le long de la chaine qui mene a "bout"
+	var ch: Array[String] = []
+	var i: int = os_id[bout]
+	while i >= 0:
+		ch.push_front(sk.get_bone_name(i)); i = sk.get_bone_parent(i)
+	var g := {}
+	var q := Quaternion.IDENTITY
+	var x := Vector3.ZERO
+	for o in ch:
+		var l: Quaternion = pose[o] if pose.has(o) else sk.get_bone_rest(os_id[o]).basis.get_rotation_quaternion()
+		x += q * (bassin if o == "pelvis" else _loc[o] as Vector3)
+		q = q * l
+		g[o] = [q, x]
+	return g
+
+func tourne_os(o: String, r: Quaternion) -> void:
+	# ajoute une rotation exprimee dans le repere du modele (x gauche, y haut, z avant)
+	var pa := sk.get_bone_name(sk.get_bone_parent(os_id[o]))
+	var gp: Quaternion = glob_pose(pa)[pa][0]
+	pose[o] = gp.inverse() * r * gp * (pose[o] as Quaternion)
+
+func vers(a: Vector3, b: Vector3) -> Quaternion:
+	a = a.normalized(); b = b.normalized()
+	var d := a.dot(b)
+	if d > 0.99999: return Quaternion.IDENTITY
+	if d < -0.9999: return Quaternion(a.cross(Vector3(0.31, 0.7, 0.2)).normalized(), PI)
+	return Quaternion(a, b)
+
+func ik(h: String, m: String, b: String, but: Vector3, w: float) -> void:
+	# deux os (bras ou jambe) : "but" dans le repere du squelette
+	if w <= 0.01: return
+	var g := glob_pose(b)
+	var pa: Vector3 = g[h][1]; var pb: Vector3 = g[m][1]; var pc: Vector3 = g[b][1]
+	var u1 := pb - pa; var u2 := pc - pb
+	var l1 := u1.length(); var l2 := u2.length()
+	var d := clampf((but - pa).length(), absf(l1 - l2) + 0.03, l1 + l2 - 0.004)
+	var dir := (but - pa).normalized()
+	var n := u1.cross(u2)
+	if n.length() < 0.0008: n = Vector3.RIGHT if h.begins_with("thigh") else Vector3.LEFT
+	n = vers(pc - pa, dir) * n.normalized()
+	var A := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
+	var v1 := dir.rotated(n.normalized(), -A)
+	var v2 := (pa + dir * d - (pa + v1 * l1)).normalized()
+	var qa := vers(u1, v1)
+	var ga: Quaternion = qa * (g[h][0] as Quaternion)
+	var gb: Quaternion = vers(qa * u2, v2) * qa * (g[m][0] as Quaternion)
+	var ph := sk.get_bone_name(sk.get_bone_parent(os_id[h]))
+	var la: Quaternion = (g[ph][0] as Quaternion).inverse() * ga
+	var lb := ga.inverse() * gb
+	var lc: Quaternion = gb.inverse() * (g[b][0] as Quaternion)
+	pose[h] = (pose[h] as Quaternion).slerp(la, w); pose[m] = (pose[m] as Quaternion).slerp(lb, w); if h.begins_with("thigh"): pose[b] = (pose[b] as Quaternion).slerp(lc, w)
+
+func oriente_main(s: String, doigts_: Vector3, pouce: Vector3, w: float) -> void:
+	# doigts et pouce donnes dans le monde ; la paume suit
+	if w <= 0.01: return
+	var inv := sk.global_basis.inverse()
+	var f := (inv * doigts_).normalized(); var t := (inv * pouce).normalized()
+	t = (t - f * t.dot(f)).normalized()
+	var o := rg("hand" + s).origin
+	var f0 := (rg("middle_01" + s).origin - o).normalized()
+	var t0 := rg("index_01" + s).origin - rg("pinky_01" + s).origin
+	t0 = (t0 - f0 * t0.dot(f0)).normalized()
+	var R := Basis(f, t, f.cross(t)) * Basis(f0, t0, f0.cross(t0)).inverse()
+	var pa := sk.get_bone_name(sk.get_bone_parent(os_id["hand" + s]))
+	var gp: Quaternion = glob_pose(pa)[pa][0]
+	var l: Quaternion = gp.inverse() * (R.orthonormalized().get_rotation_quaternion() * _rq["hand" + s])
+	pose["hand" + s] = (pose["hand" + s] as Quaternion).slerp(l, w)
+
+func finitions(dt: float) -> void:
+	# elan : il se penche quand il accelere et dans les virages
+	var a := (velocity - v_prec) / maxf(dt, 0.001); v_prec = velocity
+	var loc := Basis(Vector3.UP, -cap) * a
+	penche = penche.lerp(Vector2(clampf(loc.z * 0.018, -0.16, 0.14), clampf(-loc.x * 0.016, -0.12, 0.12)), 1.0 - exp(-dt * 5.0))
+	if penche.length() > 0.004 and jambe_cassee() == "":
+		tourne_os("spine_01", Quaternion(Vector3.RIGHT, penche.x) * Quaternion(Vector3.BACK, penche.y))
+	# coup encaisse sans tomber : le buste et la tete partent puis reviennent
+	secousse_v += (-secousse * 130.0 - secousse_v * 13.0) * dt
+	secousse += secousse_v * dt
+	if secousse.length() > 0.01:
+		var ax := Vector3.UP.cross(Basis(Vector3.UP, -cap) * secousse)
+		var an := minf(ax.length(), 0.9)
+		if an > 0.005:
+			ax = ax.normalized()
+			tourne_os("spine_02", Quaternion(ax, an * 0.45)); tourne_os("neck_01", Quaternion(ax, an * 0.8))
+	bras_ballants(dt, loc)
+	pieds_au_sol(dt)
+	tient_plaie(1.0 if jambe_cassee() != "2" else 0.0)
+	if not balles.is_empty() and Reglages.gore >= 2 and vit > 0.2:
+		t_sang += vit * dt
+		if t_sang > (1.1 if Reglages.gore == 2 else 0.5):
+			t_sang = 0.0
+			sang.tache(global_position + Vector3(randf_range(-0.12, 0.12), 0.02, randf_range(-0.12, 0.12)), Vector3.UP, randf_range(0.04, 0.1))
+
+var attaches := {}
+func attache(o: String) -> BoneAttachment3D:
+	# le sang suit le corps, debout comme au sol
+	if not attaches.has(o):
+		var a := BoneAttachment3D.new(); a.bone_name = o; sk.add_child(a); attaches[o] = a
+		a.global_transform = sk.global_transform * sk.get_bone_global_pose(os_id[o])
+	return attaches[o]
+
+func main_libre(z: String) -> String:
+	# la main du meme cote, sinon l'autre ; jamais un bras casse ni celui qui tient l'arme
+	for q in (["_l", "_r"] if z.ends_with("_l") else ["_r", "_l"]):
+		if z.contains("arm") and z.ends_with(q) or z.begins_with("hand") and z.ends_with(q): continue
+		if casses.has("upperarm" + q) or casses.has("lowerarm" + q) or balles.has("upperarm" + q): continue
+		if q == "_r" and combat.porte_objet: continue
+		return q
+	return ""
+
+func tient_plaie(w: float) -> void:
+	if mal == "" or w <= 0.0 or not (balles.has(mal) or casses.has(mal)) or combat.coup != "" or combat.porte_perso: return
+	if combat.porte_objet and not combat.porte_objet.type in ["pistolet", "batte"]: return
+	if mal.begins_with("hand") or mal.begins_with("foot"): return
+	var q := main_libre(mal)
+	if q == "": return
+	var g := glob_pose(mal)
+	var b: Quaternion = g[mal][0]
+	var x: Vector3 = g[mal][1]
+	var dev := 0.10 if mal.begins_with("thigh") else 0.07 if mal.begins_with("calf") else 0.05 if mal.contains("arm") else 0.14
+	var but := x + b * Vector3(0, 0.2 if mal.begins_with("thigh") else 0.1, 0) if not mal in ["spine_02", "spine_03", "pelvis"] else x
+	# devant la blessure, legerement sur l'exterieur
+	but += Vector3((0.05 if mal.ends_with("_l") else -0.05 if mal.ends_with("_r") else 0.0), 0.0, dev)
+	if mal.begins_with("calf"): but = but.lerp(glob_pose("thigh" + mal.right(2))["thigh" + mal.right(2)][1], 0.45)
+	ik("upperarm" + q, "lowerarm" + q, "hand" + q, but, w * 0.92)
+	poing[q] = 0.5
+
+func gravite() -> float: return casses.size() * 0.9 + balles.size() * 1.2 + (100.0 - pv) / 70.0 + degats / 35.0
+
+func balle(z: String, pt: Vector3, dir: Vector3, de: Perso) -> void:
+	if etat == E.RELEVE: fige(false); lance_corps(); etat = E.CHUTE
+	Sons.joue("balle", pt, 0.9); Sons.joue("chair", pt, 0.7)
+	if vivant_ia: vivant_ia.fache = true
+	balles[z] = true; mal = z; douleur = randf_range(4.5, 7.0)
+	var tete := z == "head"
+	var tronc := z in ["spine_02", "spine_03", "pelvis"]
+	var jambe := z.begins_with("thigh") or z.begins_with("calf") or z.begins_with("foot")
+	if Reglages.gore >= 2:
+		sang.gouttes(pt, (dir + Vector3.UP * 0.2).normalized(), 5.0)
+		sang.tache(pt, -dir, 0.13 if Reglages.gore == 2 else 0.22, attache(z)); suinte(z)
+	if not Reglages.invincible: pv = maxf(0.0, pv - (100.0 if tete else 42.0 if tronc else 16.0) * (0.6 if joueur and not tete else 1.0))
+	pv_change.emit()
+	var debout := etat == E.DEBOUT
+	if tete and not Reglages.invincible or pv <= 0.0 and tronc and not Reglages.invincible:
+		mort = true; mort_subite.emit()
+	elif randf() < 0.9: Sons.joue("douleur", centre(), 0.8)
+	if randf() < 0.35 and not tete and not tronc: fracture(z, pt)
+	var tombe := 1.0 if jambe or tete or mort else 0.85 if tronc else 0.28
+	if debout and randf() < tombe:
+		combat.lache()
+		lance_corps()
+		var v := Vector3(velocity.x, 0, velocity.z)
+		dir_chute = v.normalized() if v.length() > 1.0 else dir if tete or tronc else avant().rotated(Vector3.UP, randf_range(-0.6, 0.6))
+		etat = E.CHUTE
+		sonne = 9.0 if tete else 0.12
+		membres[z].linear_velocity += dir * (3.6 if jambe else 2.6)
+		membres["spine_03"].linear_velocity += dir_chute * (0.9 if jambe else 0.3)
+		if jambe: membres["pelvis"].linear_velocity += Vector3.DOWN * 0.4
+		blessure.emit("Balle : " + String(Combat.ZONES.get(z, NOMS.get(z.trim_suffix("_l").trim_suffix("_r"), z))).to_lower())
+	else:
+		blessure.emit("Balle : " + String(Combat.ZONES.get(z, z)).to_lower())
+		if debout:
+			secousse_v += dir * 8.0
+			if z.contains("arm") and z.ends_with("_r"): combat.lache()
+		else: membres[z].linear_velocity += dir * 3.0
+	etat_change.emit()
+
+func suinte(z: String) -> void:
+	# la tache s'etend sur le tissu
+	var d: Decal = sang.taches.back() if not sang.taches.is_empty() else null
+	if not d: return
+	var t: float = 0.24 if Reglages.gore == 2 else 0.42
+	if z.contains("arm") or z.begins_with("calf"): t *= 0.7
+	var tw := d.create_tween()
+	tw.tween_property(d, "size", Vector3(t, 0.3, t), 9.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+
+func souffre(dt: float) -> void:
+	# au sol : recroqueville sur la blessure, il la serre a deux mains et roule d'un cote a l'autre
+	var actif := clampf(douleur, 0.0, 1.0)
+	var k := 0.35 + 0.4 * actif
+	var x := t_sol * 2.1 + graine
+	var cote := "_l" if mal.ends_with("_l") else "_r"
+	var jb := mal.begins_with("thigh") or mal.begins_with("calf") or mal.begins_with("foot")
+	for n in joints:
+		var b: String = infos_j[n].b
+		var but := 0.0
+		match b:
+			"thigh": but = (-1.35 if n.ends_with(cote) else -0.55 + 0.35 * sin(x * 1.3)) if jb else -0.85
+			"calf": but = (1.45 if n.ends_with(cote) else 0.9 + 0.4 * sin(x * 1.3 + 1.0)) if jb else 1.2
+			"spine_02": but = 0.42
+			"spine_03": but = 0.38
+			"head": but = 0.4 + 0.2 * sin(x * 1.7)
+			"lowerarm": but = -1.1
+			"upperarm": but = -0.7
+			"foot": but = 0.2
+		muscle(n, rel_modele(n, Quaternion(Vector3.RIGHT, but)), 8.0 if not b.contains("arm") else 5.0, k * (0.6 if not b.contains("arm") else 0.12), dt)
+	var plaie: Membre = membres[mal]
+	var pt := plaie.global_position
+	for s in S2:
+		if casses.has("upperarm" + s) or casses.has("lowerarm" + s) or mal.ends_with(s) and (mal.contains("arm") or mal.begins_with("hand")): continue
+		var h: Membre = membres["hand" + s]
+		var d := pt - h.global_position
+		if d.length() < 0.09: d = Vector3.ZERO
+		var f := (d * 260.0 - (h.linear_velocity - plaie.linear_velocity) * 14.0).limit_length(75.0) * k
+		h.apply_central_force(f); plaie.apply_central_force(-f)
+		poing[s] = 0.55
+	# roulis autour de l'axe du corps
+	var ax: Vector3 = (membres["spine_03"].global_position - membres["pelvis"].global_position).normalized()
+	var tq := ax * sin(x) * 46.0 * actif
+	for n in ["pelvis", "spine_02", "spine_03"]: membres[n].apply_torque(tq * 0.4)
+	if actif > 0.5 and randf() < dt * 0.45: Sons.joue("douleur", centre(), 0.55)
+
+func bras_ballants(dt: float, acc: Vector3) -> void:
+	for s in S2:
+		var haut: bool = casses.has("upperarm" + s)
+		if not haut and not casses.has("lowerarm" + s): continue
+		var e: Array = pendule[s]
+		var ang: Vector2 = e[0]; var va: Vector2 = e[1]
+		va += (-ang * 26.0 - va * 2.2 + Vector2(-acc.z, -acc.x) * 0.9 + Vector2(sin(phase * TAU * 2.0), cos(phase * TAU)) * vit * 3.0) * dt
+		ang += va * dt
+		ang = ang.limit_length(0.9)
+		pendule[s] = [ang, va]
+		var sg := 1.0 if s == "_l" else -1.0
+		if haut:
+			var g := glob_pose("lowerarm" + s)
+			var u: Vector3 = (g["lowerarm" + s][1] - g["upperarm" + s][1]).normalized()
+			var d := Vector3(sg * 0.14 + ang.y * 0.5, -1.0, ang.x * 0.6).normalized()
+			tourne_os("upperarm" + s, vers(u, d))
+		var g2 := glob_pose("hand" + s)
+		var u2: Vector3 = (g2["hand" + s][1] - g2["lowerarm" + s][1]).normalized()
+		var d2 := Vector3(sg * 0.05 + ang.y, -1.0, 0.12 + ang.x).normalized()
+		tourne_os("lowerarm" + s, vers(u2, d2))
+		poing[s] = 0.22
+
+func pieds_au_sol(dt: float) -> void:
+	# marches et pentes : chaque pied se pose vraiment dessus
+	if not is_on_floor() or jambe_cassee() == "2" or not joueur and global_position.distance_to(get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() else global_position) > 12.0: return
+	var e := get_world_3d().direct_space_state
+	var base := sk.global_transform
+	var mini := 0.0
+	var g := {}
+	for s in S2:
+		g[s] = glob_pose("foot" + s)["foot" + s][1]
+		var w: Vector3 = base * (g[s] as Vector3)
+		var q := PhysicsRayQueryParameters3D.create(Vector3(w.x, global_position.y + 0.45, w.z), Vector3(w.x, global_position.y - 0.45, w.z), DECOR)
+		var r := e.intersect_ray(q)
+		var h := 0.0
+		if r and r.normal.y > 0.5: h = clampf(r.position.y - global_position.y, -0.3, 0.32)
+		pied_h[s] = lerpf(pied_h[s], h, 1.0 - exp(-dt * 16.0))
+		mini = minf(mini, pied_h[s])
+	if absf(pied_h["_l"]) < 0.012 and absf(pied_h["_r"]) < 0.012: return
+	bassin += sk.get_bone_global_rest(0).basis.inverse() * Vector3(0, mini, 0)
+	for s in S2: ik("thigh" + s, "calf" + s, "foot" + s, (g[s] as Vector3) + Vector3(0, pied_h[s], 0), 1.0)
 
 func applique_pose() -> void:
 	for o in suivis: sk.set_bone_pose_rotation(os_id[o], pose[o])
+	for o in pli: sk.set_bone_pose_rotation(os_id[o], Quaternion.IDENTITY.slerp(pli[o], 0.45 if o.begins_with("thigh") or o.begins_with("calf") else 1.0))
 	sk.set_bone_pose_position(os_id["pelvis"], bassin)
 
 # ------------------------------------------------------------------ corps physique
-func rg(o: String) -> Transform3D: return sk.get_bone_global_rest(os_id[o])
+func rg(o: String) -> Transform3D: return _rg[o]
 
 func cree_corps() -> void:
 	var racine := Node3D.new()
@@ -254,7 +616,7 @@ func cree_corps() -> void:
 			c.transform = Transform3D(t.basis.inverse() * base, Vector3.ZERO)
 			m.add_child(c)
 			m.collision_layer = 8
-			m.collision_mask = 1 | 2 | 8
+			m.collision_mask = 47
 			m.contact_monitor = true
 			m.max_contacts_reported = 6
 			m.continuous_cd = true
@@ -387,7 +749,7 @@ func fige(oui: bool) -> void:
 		m.actif = false
 		m.freeze = oui
 		m.collision_layer = 0 if oui else 8
-		m.collision_mask = 0 if oui else 11
+		m.collision_mask = 0 if oui else 47
 	$Corps.process_mode = PROCESS_MODE_DISABLED if oui else PROCESS_MODE_INHERIT
 
 func lance_corps(v_plus := Vector3.ZERO) -> void:
@@ -414,6 +776,7 @@ func lance_corps(v_plus := Vector3.ZERO) -> void:
 	t_etat = 0.0; t_sol = -1.0; t_air = 0.0; choc_fort = false; immobile = 0.0
 	y_max = global_position.y; h_chute = 0.0
 	graine = randf() * 100.0
+	for n in membres: solidite[n] = randf_range(0.42, 1.12) if INERT.has(n.trim_suffix("_l").trim_suffix("_r")) else randf_range(0.82, 1.1)
 
 func suit_vitesses(dt: float) -> void:
 	for m: Membre in membres.values():
@@ -432,6 +795,7 @@ func tomber() -> void:
 	if etat == E.CHUTE or etat == E.RELEVE and rel_t < 0.3: return
 	if etat == E.TREBUCHE:
 		etat = E.CHUTE; t_etat = 0.0; etat_change.emit(); return
+	combat.lache()
 	var v := velocity
 	v.y = 0
 	dir_chute = v.normalized() if v.length() > 0.8 else avant().rotated(Vector3.UP, [0.0, 0.5, -0.5, 1.4, -1.4, PI, 2.6].pick_random())
@@ -443,8 +807,38 @@ func tomber() -> void:
 	Sons.joue("frottement", global_position + Vector3.UP, 0.5)
 	etat_change.emit()
 
+func percute(v: Vector3, elan: float, p: Vector3) -> void:
+	# quelque chose le frappe (objet lance, corps projete, voiture)
+	if etat != E.DEBOUT: return
+	if not Reglages.invincible and elan > 6.0: pv = maxf(5.0, pv - minf(elan, 160.0) * 0.16); pv_change.emit()
+	if vivant_ia: vivant_ia.fache = true
+	var dv := minf(elan / 77.0, v.length() * 1.15)
+	if dv < 0.22:
+		secousse_v += v.normalized() * dv * 22.0; return
+	if v.length() < 0.5: return
+	combat.lache()
+	lance_corps()
+	dir_chute = Vector3(v.x, 0, v.z).normalized() if Vector2(v.x, v.z).length() > 0.2 else avant()
+	for m: Membre in membres.values():
+		var k := exp(-m.global_position.distance_squared_to(p) * 5.0)
+		m.linear_velocity += v.normalized() * dv * (0.55 + 1.6 * k)
+	etat = E.CHUTE; etat_change.emit()
+
+func fonce_dedans(v: Vector3) -> void:
+	# il court dans un mur ou un meuble : le corps garde son elan et s'ecrase dessus
+	combat.lache()
+	velocity = v
+	dir_chute = Vector3(v.x, 0, v.z).normalized()
+	for n in vit_os: vit_os[n][0] = (vit_os[n][0] as Vector3).lerp(v, 0.6)
+	lance_corps()
+	for n in ["spine_03", "head"]: membres[n].linear_velocity += dir_chute * 0.8
+	etat = E.CHUTE
+	Sons.joue("voix", global_position + Vector3.UP * 1.6, 0.4)
+	etat_change.emit()
+
 func trebucher() -> void:
 	if etat != E.DEBOUT: return
+	combat.lache()
 	var v := Vector3(velocity.x, 0, velocity.z)
 	dir_chute = v.normalized() if v.length() > 0.5 else avant()
 	tr_vit = clampf(v.length(), 1.5, 4.6)
@@ -455,12 +849,14 @@ func trebucher() -> void:
 	membres["calf" + tr_pied].linear_velocity *= 0.4
 	for q in S2: membres["foot" + q].physics_material_override.friction = 0.35
 	tr_h = membres["pelvis"].global_position.y
+	# la cheville qui vrille en se rattrapant
+	if not Reglages.invincible and randf() < (0.16 if v.length() > 3.0 else 0.07): fracture("foot" + tr_pied, membres["foot" + tr_pied].global_position)
 	etat = E.TREBUCHE
 	Sons.joue("pas", global_position, 0.8, 0.8)
 	Sons.joue("voix", global_position + Vector3.UP * 1.6, 0.35)
 	etat_change.emit()
 
-func peut_se_relever() -> bool: return etat == E.CHUTE and not mort and t_etat > 0.4 and membres["pelvis"].linear_velocity.length() < 1.6
+func peut_se_relever() -> bool: return etat == E.CHUTE and not mort and not tenu_par and not pilote and t_etat > 0.4 and membres["pelvis"].linear_velocity.length() < 1.6
 
 func se_relever() -> void:
 	if not peut_se_relever(): return
@@ -479,7 +875,7 @@ func se_relever() -> void:
 	cap = atan2(tete_m.x, tete_m.z) - atan2(tete_a.x, tete_a.z)
 	var pp := g.origin
 	var e := get_world_3d().direct_space_state
-	var r := e.intersect_ray(PhysicsRayQueryParameters3D.create(pp + Vector3.UP * 0.4, pp + Vector3.DOWN * 1.6, 3))
+	var r := e.intersect_ray(PhysicsRayQueryParameters3D.create(pp + Vector3.UP * 0.4, pp + Vector3.DOWN * 1.6, 35))
 	var y := (r.position.y as float) if r else pp.y - 0.12
 	var dec := sk.get_bone_global_rest(0) * (a0["*"] as Vector3)
 	var loc := Basis(Vector3.UP, cap) * Vector3(dec.x, 0, dec.z)
@@ -490,23 +886,64 @@ func se_relever() -> void:
 	rel_de_bassin = inv * g.origin
 	rel_de["pelvis"] = (inv.basis.orthonormalized() * g.basis.orthonormalized()).get_rotation_quaternion()
 	fige(true)
-	soigne()
+	rel_a = global_position
+	rel_b = place_libre(global_position, Vector3(pp.x, y, pp.z))
+	pv = maxf(pv, 35.0); degats = minf(degats, 25.0); sonne = 0.0
 	rel_t = 0.0
 	etat = E.RELEVE
 	Sons.joue("frottement", pp, 0.6)
 	etat_change.emit()
 
+func place_libre(voulu: Vector3, corps: Vector3) -> Vector3:
+	# ou il se remet debout sans traverser un mur ni marcher dans le vide
+	var e := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var c := CapsuleShape3D.new(); c.radius = 0.25; c.height = 1.6
+	q.shape = c; q.collision_mask = DECOR
+	var essais := [voulu, corps]
+	for r in [0.3, 0.6, 0.95]:
+		for i in 8: essais.append(corps + Vector3(cos(i * TAU / 8.0), 0, sin(i * TAU / 8.0)) * r)
+	for x: Vector3 in essais:
+		# visible depuis le corps, libre, et avec un sol
+		if e.intersect_ray(PhysicsRayQueryParameters3D.create(corps + Vector3.UP * 0.35, x + Vector3.UP * 0.35, DECOR)): continue
+		var s := e.intersect_ray(PhysicsRayQueryParameters3D.create(x + Vector3.UP * 0.6, x + Vector3.DOWN * 0.5, DECOR | 2))
+		if s.is_empty(): continue
+		q.transform.origin = Vector3(x.x, s.position.y + 1.12, x.z)
+		if e.intersect_shape(q, 1).is_empty(): return Vector3(x.x, s.position.y, x.z)
+	return corps
+
 func soigne() -> void:
 	for n in casses: if joints.has(n): regle_limites(n, 0.0)
-	casses.clear(); degats = 0.0; mort = false
+	for o in pli: sk.set_bone_pose_rotation(os_id[o], Quaternion.IDENTITY)
+	for o in os_sortis: if is_instance_valid(o): o.queue_free()
+	os_sortis.clear(); pli.clear()
+	balles.clear(); mal = ""; douleur = 0.0
+	casses.clear(); degats = 0.0; mort = false; pv = 100.0; sonne = 0.0
+	poing = {"_l": 0.28, "_r": 0.28}
+	sang.nettoie_sur(self)
+	pv_change.emit()
+
+func soigner() -> void:
+	if etat in [E.TREBUCHE] or casses.is_empty() and balles.is_empty() and pv >= 100.0 and not mort: return
+	soigne()
+	for n in joints: force_musc[n] = 1.0
+	Sons.joue("frottement", centre(), 0.5)
+	etat_change.emit()
 
 func revivre(p: Vector3, c := 0.0) -> void:
-	fige(true); soigne()
+	modele.visible = true
+	fige(true); soigne(); combat.lache(); tenu_par = null; pilote = null
 	global_position = p; velocity = Vector3.ZERO; cap = c; vit = 0.0
 	modele.transform = Transform3D(Basis(Vector3.UP, c), Vector3.ZERO)
 	$Capsule.disabled = false; collision_layer = 4
-	os_monde.clear(); vit_os.clear()
+	os_monde.clear(); vit_os.clear(); v_prec = Vector3.ZERO; secousse = Vector3.ZERO; secousse_v = Vector3.ZERO
 	etat = E.DEBOUT; echantillonne(0.0); applique_pose(); etat_change.emit()
+
+func point(z: String) -> Vector3:
+	# centre d'une partie du corps, dans le monde
+	if etat in [E.CHUTE, E.TREBUCHE]: return membres[z].global_position
+	var m: Membre = membres[z]
+	return sk.global_transform * sk.get_bone_global_pose(m.os) * m.vers_os.affine_inverse() * Vector3.ZERO
 
 func centre() -> Vector3:
 	if etat in [E.CHUTE, E.TREBUCHE]: return membres["pelvis"].global_position.lerp(membres["spine_03"].global_position, 0.5)
@@ -519,6 +956,9 @@ func vitesse() -> Vector3:
 # ------------------------------------------------------------------ boucle
 func _physics_process(dt: float) -> void:
 	t_etat += dt
+	sonne = maxf(0.0, sonne - dt)
+	if vivant_ia: vivant_ia.pense(dt)
+	combat.avance(dt)
 	match etat:
 		E.DEBOUT: marche(dt)
 		E.TREBUCHE: trebuche(dt)
@@ -526,46 +966,95 @@ func _physics_process(dt: float) -> void:
 		E.RELEVE: releve(dt)
 
 func marche(dt: float) -> void:
-	var d := Vector3(entree.x, 0, entree.y)
-	var but := d.limit_length(1.0) * (4.6 if courir else 1.75)
-	var h := Vector3(velocity.x, 0, velocity.z).move_toward(but, dt * (7.0 if d.length() > 0.05 else 9.0))
+	var d := Vector3(entree.x, 0, entree.y).limit_length(1.0)
+	var but := d * vitesse_max()
+	var elan := combat.elan()
+	if elan != Vector3.INF: but = elan
+	var h := Vector3(velocity.x, 0, velocity.z)
+	h = h.move_toward(but, dt * ((9.0 if but.length() > h.length() else 13.0) if elan == Vector3.INF else 40.0))
 	velocity = Vector3(h.x, velocity.y - 9.81 * dt, h.z)
-	if h.length() > 0.15:
-		cap = lerp_angle(cap, atan2(h.x, h.z), 1.0 - exp(-dt * 9.0))
+	combat.sens_marche = 1.0
+	if combat.cible_regard != Vector3.INF:
+		var c := combat.cible_regard - global_position
+		cap = lerp_angle(cap, atan2(c.x, c.z), 1.0 - exp(-dt * 11.0))
+		if h.length() > 0.1 and h.normalized().dot(avant()) < -0.35: combat.sens_marche = -1.0
+	elif h.length() > 0.15:
+		cap = lerp_angle(cap, atan2(h.x, h.z), 1.0 - exp(-dt * (10.0 if vit < 2.5 else 7.0)))
 	if is_on_floor(): t_air = 0.0
 	else: t_air += dt
 	var avant_v := velocity
 	move_and_slide()
+	var course := Vector3(avant_v.x, 0, avant_v.z)
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
 		var o := c.get_collider()
-		if o is Objet and (not o.freeze or o.seuil < 1e8):
-			var n := -c.get_normal(); n.y = 0
-			if o.seuil < 1e8: o.choque(maxf(0.0, avant_v.dot(n.normalized())) * 0.9, c.get_position())
-			o.apply_impulse(n * minf(o.mass * 0.05, 1.1) * maxf(0.2, avant_v.length()), c.get_position() - o.global_position)
-	if d.length() > 0.3 and is_on_wall() and obstacle(h.normalized() if h.length() > 0.3 else d.normalized(), Vector2(avant_v.x, avant_v.z).length()): return
+		var n := c.get_normal()
+		if n.y > 0.6: continue
+		n.y = 0; n = n.normalized()
+		var choc := maxf(0.0, -course.dot(n))
+		if o is Perso:
+			if choc > 3.0 and o.etat == E.DEBOUT:
+				o.percute(course, choc * 60.0, c.get_position())
+				if randf() < 0.55: fonce_dedans(avant_v * 0.6); return
+			elif choc > 0.5: o.velocity += -n * choc * 0.3
+			continue
+		if o is Objet:
+			if o.seuil < 1e8 and choc > 0.5: o.choque(choc * 0.9, c.get_position())
+			if not o.freeze:
+				o.sleeping = false
+				o.apply_impulse(-n * minf(o.mass * (0.05 if choc < 2.5 else 0.45), 1.1 if choc < 2.5 else 60.0) * maxf(0.2, choc), c.get_position() - o.global_position)
+			if choc > 2.7 and o.mass > 1.5 and (not o.type.begins_with("vitre")):
+				var haut: float = o.global_position.y + (Transform3D(o.global_basis, Vector3.ZERO) * AABB(-_taille(o) * 0.5, _taille(o))).size.y * 0.5 - global_position.y
+				if haut < 1.0: velocity = course; trebucher()
+				else: fonce_dedans(avant_v)
+				return
+			if o.type.begins_with("vitre") and choc > 2.7: velocity = course; trebucher(); return
+		elif choc > 3.0 and not sur_escalier(-n) and not sur_escalier(Vector3.ZERO):
+			if obstacle(-n, choc): return
+			if etat == E.DEBOUT and pas_de_marche(-n): fonce_dedans(avant_v); return
+	if d.length() > 0.3 and is_on_wall() and obstacle(course.normalized() if course.length() > 0.3 else d.normalized(), 0.0): return
 	var reel := get_real_velocity(); reel.y = 0
 	vit = lerpf(vit, reel.length(), 1.0 - exp(-dt * 14.0))
 	if vit < 0.04: vit = 0.0
 	modele.transform = Transform3D(Basis(Vector3.UP, cap), Vector3.ZERO)
 	echantillonne(dt)
+	combat.pose_coup(dt)
+	finitions(dt)
 	applique_pose()
+	maj_doigts(1.0 - exp(-dt * 14.0))
 	suit_vitesses(dt)
-	# le sol se derobe : le corps prend le relais tout seul
-	if t_air > 0.16 and velocity.y < -1.2:
+	# le sol se derobe vraiment (pas une simple marche) : le corps prend le relais
+	if t_air > 0.12 and velocity.y < -1.0:
 		var e := get_world_3d().direct_space_state
-		if not e.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.1, global_position + Vector3.DOWN * 0.7, 19)):
+		var vide := true
+		for q in [Vector3.ZERO, avant() * 0.3, avant() * -0.3]:
+			if e.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + q + Vector3.UP * 0.2, global_position + q + Vector3.DOWN * 0.75, 51)): vide = false
+		if vide:
+			combat.lache()
 			dir_chute = h.normalized() if h.length() > 0.2 else avant()
 			lance_corps(); etat = E.CHUTE; etat_change.emit()
+
+func sur_escalier(dir: Vector3) -> bool:
+	var a := global_position + dir * 0.5 + Vector3.UP * 0.6
+	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + Vector3.DOWN * 1.3, 16)).is_empty()
+
+func _taille(o: Objet) -> Vector3:
+	var t: Array = Objet.info(o.type).taille
+	return Vector3(t[0], t[1], t[2])
+
+func pas_de_marche(dir: Vector3) -> bool:
+	# un vrai mur a hauteur de torse, pas un escalier
+	var a := global_position + Vector3.UP * 1.15
+	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + dir * 0.9, 1)).is_empty()
 
 func obstacle(dir: Vector3, v: float) -> bool:
 	# un rebord : on l'enjambe en marchant, on s'y prend les pieds en courant
 	var e := get_world_3d().direct_space_state
 	var a := global_position + dir * 0.42
-	var r := e.intersect_ray(PhysicsRayQueryParameters3D.create(a + Vector3.UP * 1.0, a + Vector3.UP * 0.03, 3))
+	var r := e.intersect_ray(PhysicsRayQueryParameters3D.create(a + Vector3.UP * 1.25, a + Vector3.UP * 0.03, 1))
 	if r.is_empty(): return false
 	var haut: float = r.position.y - global_position.y
-	if haut < 0.05 or haut > 0.9: return false
+	if haut < 0.05 or haut > 1.1: return false
 	if v > 3.0 and haut > 0.12:
 		velocity = dir * v
 		trebucher()
@@ -748,7 +1237,7 @@ func chute(dt: float) -> void:
 	y_max = maxf(y_max, pel.global_position.y)
 	var v := pel.linear_velocity
 	# resistance de l'air sur les grandes chutes (vitesse limite ~ 53 m/s)
-	if v.length() > 6.0:
+	if v.length() > 6.0 and not pilote:
 		for m: Membre in membres.values(): m.apply_central_force(-m.linear_velocity * m.linear_velocity.length() * 0.0035 * m.mass)
 	var k := 0.0       # tonus general
 	match mode:
@@ -756,6 +1245,15 @@ func chute(dt: float) -> void:
 		1: k = 0.0
 		2: k = 0.95 if t_sol < 0 else maxf(0.22, 0.95 - t_sol * 0.3)
 	if mort: k = 0.0
+	if sonne > 0.0: k *= clampf(1.0 - sonne * 2.5, 0.0, 1.0)
+	if tenu_par: k = minf(k, 0.35)
+	if t_sol > 0.0 and not mort: douleur = maxf(0.0, douleur - dt)
+	if mal != "" and t_sol > 0.3 and not mort and sonne <= 0.0 and mode != 1 and not tenu_par and (balles.has(mal) or casses.has(mal)):
+		souffre(dt)
+		immobile = immobile + dt if v.length() < 0.6 else 0.0
+		return
+	if pilote and not mort:
+		pilote.corps(self, dt); return
 	var plane := t_air > 0.45 and v.y < -3.0
 	for n in joints:
 		var b: String = infos_j[n].b
@@ -814,20 +1312,35 @@ func proche_sol(d: float) -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * d, 1)).is_empty()
 
 func releve(dt: float) -> void:
-	rel_t += dt * 1.25
-	var a := lit(rel_anim, maxf(0.0, rel_t - 0.45))
+	# sans mal il se releve d'un bond ; blesse, lentement
+	var g0 := smoothstep(0.0, 1.3, gravite())
+	rel_t += dt * lerpf(3.1, 0.85, g0)
+	var a := lit(rel_anim, maxf(0.0, rel_t - lerpf(-0.35, 0.45, g0)))
 	var k := smoothstep(0.0, 0.75, rel_t)
-	var L: float = anims[rel_anim].length + 0.45
+	var fin: float = anims[rel_anim].length + 0.45
+	if jambe_cassee() == "2": fin = 1.6
 	pose = melange(rel_de.merged({"*": rel_de_bassin}), a, k)
-	if rel_t > L - 0.6: pose = melange(pose, lit("repos", t_repos), smoothstep(L - 0.6, L, rel_t))
+	global_position = rel_a.lerp(rel_b, smoothstep(0.5, fin, rel_t))
+	if rel_t > fin - 0.7:
+		var g := pose
+		vit = 0.0; echantillonne(0.0)
+		pose = melange(g, pose, smoothstep(fin - 0.7, fin, rel_t))
 	bassin = pose["*"]
+	bras_ballants(dt, Vector3.ZERO)
+	tient_plaie(smoothstep(0.6, 1.6, rel_t))
 	applique_pose()
-	if rel_t >= L:
+	if rel_t >= fin:
 		$Capsule.disabled = false; collision_layer = 4
-		etat = E.DEBOUT; vit = 0.0; t_air = 0.0; os_monde.clear(); vit_os.clear()
+		etat = E.DEBOUT; vit = 0.0; t_air = 0.0; os_monde.clear(); vit_os.clear(); velocity = Vector3.ZERO; v_prec = Vector3.ZERO
 		etat_change.emit()
 
 func _process(_dt: float) -> void:
+	if mat_habits:
+		# le vent relatif gonfle et fait claquer le t-shirt
+		var v := vent - vitesse()
+		vent_lisse = vent_lisse.lerp(v, 0.15)
+		mat_habits.set_shader_parameter("vent", sk.global_basis.inverse() * vent_lisse)
+	if etat in [E.CHUTE, E.TREBUCHE]: maj_doigts(0.12)
 	if etat in [E.CHUTE, E.TREBUCHE]:
 		var pel: Membre = membres["pelvis"]
 		modele.global_transform = Transform3D(Basis(Vector3.UP, cap), pel.global_position - Vector3.UP * 0.95)
@@ -851,6 +1364,7 @@ func suis_corps() -> void:
 		else:
 			var r := sk.get_bone_rest(os_id[o]).basis.get_rotation_quaternion()
 			q = glob[pa] * r
+			if pli.has(o): q = q * (pli[o] as Quaternion)
 			if o == "spine_01": q = entre("pelvis", "spine_02", o, g, 0.5)
 			elif o == "neck_01": q = entre("spine_03", "head", o, g, 0.45)
 		glob[o] = q
@@ -866,45 +1380,96 @@ func sur_choc(m: Membre, v: float, p: Vector3, n: Vector3, o: Object) -> void:
 	var b: String = m.nom.trim_suffix("_l").trim_suffix("_r") if not m.nom in ["pelvis", "head"] else m.nom
 	var mou := 1.0
 	var mat := "beton"
-	if o is Objet:
+	if o is Perso:
+		if o == self: return
+		if v > 1.5: o.percute(m.linear_velocity, v * 38.0, p)
+		mou = 0.6; mat = "chair"
+	elif o is Objet:
 		mat = o.matiere
 		if mat in ["tissu", "caoutchouc", "carton"]: mou = 0.4
 		o.choque.call_deferred(v * (o.mass + 14.0) / o.mass * clampf(m.mass / 6.0, 0.35, 1.3), p)
 	elif o is Node and o.has_meta("matiere"):
 		mat = o.get_meta("matiere")
 		if mat == "tissu": mou = 0.35
+		if mat == "herbe": mou = 0.8
+		if o.has_meta("rebond"): mou = 0.15
 	var gros: bool = b in ["pelvis", "spine_02", "spine_03", "thigh", "head"]
 	if v > 1.6:
 		var f := clampf((v - 1.0) / 8.0, 0.06, 1.0)
-		if mou < 1.0: Sons.joue("tissu", p, f)
+		if mou < 0.6: Sons.joue("tissu", p, f)
 		elif gros: Sons.joue("corps", p, f)
 		else: Sons.joue("chair" if v > 3.0 else "pas", p, f * 0.7)
 		if mat == "metal" and v > 2.5: Sons.joue("metal", p, f * 0.7, 0.8)
 		elif mat == "voiture" and v > 2.5: Sons.joue("voiture", p, f)
 	if etat == E.CHUTE and gros and v > 3.0: choc_fort = true
-	if gros and v > 2.2 and etat == E.CHUTE and Reglages.secousses: get_tree().call_group("camera", "secoue", clampf(v / 14.0, 0, 1))
+	if joueur and gros and v > 2.2 and etat == E.CHUTE and Reglages.secousses: get_tree().call_group("camera", "secoue", clampf(v / 14.0, 0, 1))
 	v *= mou
 	if Reglages.invincible or etat == E.RELEVE: return
 	if v > 6.0 and Reglages.gore >= 2 and (b == "head" or v > 7.5):
 		if mou == 1.0 and not o is Objet: sang.jet(p, n if n.dot(m.global_position - p) > 0 else -n, v)
-		var cote := (m.global_position - p).normalized()
-		if randf() < 0.6: sang.tache(m.global_position - cote * 0.03, -cote, randf_range(0.09, 0.17) * (1.4 if Reglages.gore == 3 else 1.0), m)
+		tache_corps(m, p)
 	if mort: return
 	if v > 3.5: degats += (v - 3.5) * (3.0 if b == "head" else 1.6 if gros else 0.8)
-	if v > CASSE[b] and not casses.has(m.nom):
-		casses[m.nom] = true
-		Sons.joue("os", p, 0.95)
-		if Reglages.gore >= 2: Sons.joue("sang", p, 0.35 if Reglages.gore == 2 else 0.7)
-		if joints.has(m.nom):
-			force_musc[m.nom] = 0.0
-			# un os casse plie la ou il ne devrait pas
-			if not b in ["head", "spine_03", "spine_02"]: regle_limites.call_deferred(m.nom, [0, 12, 30, 55][Reglages.gore])
-		var cote2 := " gauche" if m.nom.ends_with("_l") else " droit" if m.nom.ends_with("_r") else ""
-		if b == "foot": cote2 = cote2.replace("droit", "droite")
-		var t: String = NOMS[b] + cote2 + (" cassées" if b == "spine_03" else " cassée" if b in ["foot", "spine_02"] else " fracturé" if b == "head" else " cassé")
-		blessure.emit(t)
-		if randf() < 0.7: Sons.joue("voix", membres["head"].global_position, 0.6)
+	# une arete de meuble casse plus facilement qu'un sol plat
+	var dur := 1.3 if o is Objet and mat in ["bois", "metal", "beton"] else 1.0
+	casse_peut_etre(m.nom, b, v * dur, p)
+	# en se rattrapant sur la main, l'effort remonte dans l'avant-bras puis le bras
+	if b == "hand" and v > 2.4:
+		var s := m.nom.right(2)
+		casse_peut_etre("lowerarm" + s, "lowerarm", v * 0.95, p)
+		casse_peut_etre("upperarm" + s, "upperarm", v * 0.7, p)
+	elif b == "foot" and v > 4.0:
+		casse_peut_etre("calf" + m.nom.right(2), "calf", v * 0.95, p)
+		casse_peut_etre("thigh" + m.nom.right(2), "thigh", v * 0.75, p)
 	if (b == "head" and v > 9.0) or (b in ["spine_03", "spine_02", "pelvis"] and v > 14.0) or degats > 60.0:
 		mort = true
 		Sons.joue("mort", membres["head"].global_position, 0.6)
 		mort_subite.emit()
+
+func tache_corps(m: Membre, p: Vector3) -> void:
+	var cote := (m.global_position - p).normalized()
+	if randf() < 0.6: sang.tache(m.global_position - cote * 0.03, -cote, randf_range(0.09, 0.17) * (1.4 if Reglages.gore == 3 else 1.0), attache(m.nom))
+
+func casse_peut_etre(n: String, b: String, v: float, p: Vector3) -> void:
+	if v > CASSE[b] * float(solidite.get(n, 1.0)) and not casses.has(n): fracture(n, p)
+
+func fracture(n: String, p: Vector3) -> void:
+	if casses.has(n) or Reglages.invincible: return
+	casses[n] = true
+	mal = n; douleur = maxf(douleur, randf_range(2.0, 3.6))
+	var b: String = n.trim_suffix("_l").trim_suffix("_r") if not n in ["pelvis", "head"] else n
+	Sons.joue("os", p, 0.95)
+	if Reglages.gore >= 2: Sons.joue("sang", p, 0.35 if Reglages.gore == 2 else 0.7)
+	if joints.has(n):
+		force_musc[n] = 0.0
+		if not b in ["head", "spine_03", "spine_02"]: regle_limites.call_deferred(n, [0, 12, 30, 55][Reglages.gore])
+	if b in ["thigh", "calf", "upperarm", "lowerarm"]:
+		# le membre plie en plein milieu
+		var a := randf() * TAU
+		pli[b + "b" + n.right(2)] = Quaternion(Vector3(cos(a), 0, sin(a)), deg_to_rad([0, 9, 20, 34][Reglages.gore] * randf_range(0.8, 1.15)))
+		if Reglages.gore == 3 and (os_sortis.size() < 1 or randf() < 0.5): os_visible(b + "b" + n.right(2), Vector3(cos(a), 0, sin(a)), b)
+	var cote2 := " gauche" if n.ends_with("_l") else " droit" if n.ends_with("_r") else ""
+	if b == "foot": cote2 = cote2.replace("droit", "droite")
+	var t: String = NOMS[b] + cote2 + (" cassées" if b == "spine_03" else " cassée" if b in ["foot", "spine_02"] else " fracturé" if b == "head" else " cassé")
+	blessure.emit(t)
+	if randf() < 0.7: Sons.joue("voix", membres["head"].global_position, 0.6)
+
+func os_visible(o: String, axe: Vector3, b: String) -> void:
+	# fracture ouverte : l'eclat perce du cote ou le membre se plie
+	var at := BoneAttachment3D.new()
+	at.bone_name = o
+	sk.add_child(at)
+	var m: Node3D = load("res://assets/os_casse.glb").instantiate()
+	at.add_child(m)
+	var dehors := axe.cross(Vector3.UP).normalized()
+	if pli[o] * Vector3.UP != Vector3.UP and dehors.dot(pli[o] * Vector3.UP) > 0: dehors = -dehors
+	var r: float = {"thigh": 0.066, "calf": 0.046, "upperarm": 0.04, "lowerarm": 0.031}[b]
+	var y := (dehors + Vector3.UP * 0.5).normalized()
+	var x := Vector3.UP.cross(dehors).normalized()
+	m.transform = Transform3D(Basis(x, y, x.cross(y)) * (1.25 if b == "thigh" else 0.8 if b == "lowerarm" else 1.0), dehors * r)
+	for q: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		var mt := StandardMaterial3D.new()
+		mt.vertex_color_use_as_albedo = true; mt.roughness = 0.28; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+		q.material_override = mt; q.layers = 2
+	os_sortis.append(at)
+	for i in 3: sang.tache(sk.global_transform * sk.get_bone_global_pose(os_id[o]) * (dehors * r + Vector3(randf_range(-0.03, 0.03), randf_range(-0.05, 0.05), 0)), sk.global_basis * sk.get_bone_global_pose(os_id[o]).basis * dehors, randf_range(0.12, 0.2), attache(o))

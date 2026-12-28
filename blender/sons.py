@@ -6,6 +6,9 @@ C={'corps':('614064 346694 673424 417994 675930 685204',8,.9),'chair':('399183 1
 'verre':('848312 805170 540451 784151',4,2.2),'ceramique':('565642 632337 447699',4,1.8),'metal':('178838 334679 524817 488589 795432',8,1.3),
 'carton':('121188 344546 503661',5,.7),'voiture':('329516 340539 592388',5,1.6),'tissu':('593948 702072 872227',5,.7),'frottement':('850705 641383 789038',4,.8),
 'plastique':('575538',4,.8),'beton':('616295',2,.8),'voix':('464486 578788 800984 719053 818199',5,1.0),'mort':('554443',1,1.3)}
+C2={'tir':('844540 825955',4,1.4),'arme':('854459 652632',4,.9),'balle':('423301 641040',4,.8),'ricochet':('523403 148827 392975',4,.9),'douille':('210102',3,.8),
+'coup':('816107 447155 470122',7,.45),'douleur':('588557 387153 442602 610998',9,1.1),'canon':('758072 587887',2,2.4),'trampoline':('563013 540276',4,.7),'para':('596522 382675',2,3.0),'moteur':('818292',1,6.0),'pneu':('637161 271337',2,1.6),'cri':('569083',2,2.4),'batte':('851452',2,.6)}
+if len(__import__('sys').argv)>1:C=C2
 A={'vent':('617560',22),'entrepot':('690009',40),'chute':('842984',5)}
 SR=44100;cred=[]
 S=requests.Session();S.headers['User-Agent']='Mozilla/5.0'
@@ -35,6 +38,7 @@ for c,(ids,n,L) in C.items():
   for j,h in enumerate(R[:n]):
     h=h/max(1e-6,abs(h).max())*.89;f=min(len(h)//3,int(.12*SR));h[-f:]*=np.linspace(1,0,f);h[:40]*=np.linspace(0,1,40);save(h,f'{c}_{j}')
   print(c,len(R[:n]),[round(len(h)/SR,2) for h in R[:n]])
+if len(__import__('sys').argv)>1:A={'tissu_vent':('701647',13),'avion':('577481',25),'air':('591664',23)}
 for c,(i,L) in A.items():
   a=load(i)[:L*SR];x=int(1.0*SR);b=a[:-x].copy();t=np.linspace(0,1,x);b[:x]=b[:x]*np.sqrt(t)+a[-x:]*np.sqrt(1-t);save(b/abs(b).max()*.8,c);print(c,len(b)/SR)
-open('/root/ragdoll/SONS.md','w').write('# Sons (freesound.org, licence CC0)\n\n'+'\n'.join(f'- {t} : https://freesound.org/s/{i}/' for i,t in cred)+'\n')
+open('/root/ragdoll/SONS.md','a' if len(__import__('sys').argv)>1 else 'w').write('' if 0 else '# Sons (freesound.org, licence CC0)\n\n'+'\n'.join(f'- {t} : https://freesound.org/s/{i}/' for i,t in cred)+'\n')

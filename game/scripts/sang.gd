@@ -33,10 +33,20 @@ func jet(p: Vector3, n: Vector3, v: float) -> void:
 	if g < 2: return
 	tache(p, n, clampf(v * 0.035, 0.12, 0.5) * (1.8 if g == 3 else 0.9))
 	if g < 3 and v < 9.0: return
+	particules(p + n * 0.05, n, v, 14 if g == 2 else 46)
+	if g == 3:
+		var e := get_world_3d().direct_space_state
+		for i in (3 if Reglages.mobile else 8):
+			var a := p + n * 0.25
+			var d := (Vector3(randf_range(-1, 1), randf_range(-1, 0.2), randf_range(-1, 1)) - n * 0.6).normalized()
+			var r := e.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + d * 1.8, 1))
+			if r: tache(r.position, r.normal, randf_range(0.05, 0.22))
+
+func particules(p: Vector3, n: Vector3, v: float, nb: int) -> void:
 	var c := CPUParticles3D.new()
 	c.one_shot = true
 	c.explosiveness = 0.95
-	c.amount = 14 if g == 2 else 46
+	c.amount = nb
 	c.lifetime = 0.9
 	c.direction = n
 	c.spread = 65
@@ -50,16 +60,18 @@ func jet(p: Vector3, n: Vector3, v: float) -> void:
 	s.material = m
 	c.mesh = s
 	add_child(c)
-	c.global_position = p + n * 0.05
+	c.global_position = p
 	c.emitting = true
 	c.finished.connect(c.queue_free)
-	if g == 3:
-		var e := get_world_3d().direct_space_state
-		for i in (3 if Reglages.mobile else 8):
-			var a := p + n * 0.25
-			var d := (Vector3(randf_range(-1, 1), randf_range(-1, 0.2), randf_range(-1, 1)) - n * 0.6).normalized()
-			var r := e.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + d * 1.8, 1))
-			if r: tache(r.position, r.normal, randf_range(0.05, 0.22))
+
+func gouttes(p: Vector3, d: Vector3, v: float) -> void:
+	# projection sans tache a l'origine ; les taches tombent plus loin
+	var e := get_world_3d().direct_space_state
+	for i in (2 if Reglages.gore == 2 else 6):
+		var u := (d + Vector3(randf_range(-0.5, 0.5), randf_range(-1.4, -0.2), randf_range(-0.5, 0.5))).normalized()
+		var r := e.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + u * 3.0, 1))
+		if r: tache(r.position, r.normal, randf_range(0.05, 0.16))
+	particules(p, d, v, 10 if Reglages.gore == 2 else 34)
 
 func demarre_flaque(p: Vector3, n: Vector3) -> void:
 	if Reglages.gore < 2 or flaque: return
@@ -71,6 +83,11 @@ func _process(dt: float) -> void:
 	if flaque and flaque.size.x < flaque_max:
 		var k := flaque.size.x + dt * 0.12 * (flaque_max - flaque.size.x + 0.1)
 		flaque.size = Vector3(k, 0.3, k)
+
+func nettoie_sur(p: Perso) -> void:
+	for d in taches:
+		if is_instance_valid(d) and p.is_ancestor_of(d): d.queue_free()
+	taches = taches.filter(func(d): return is_instance_valid(d) and not d.is_queued_for_deletion())
 
 func nettoie() -> void:
 	for d in taches:

@@ -7,21 +7,30 @@ var soleil: DirectionalLight3D
 var env: Environment
 var sang: Sang
 var objets: Node3D
+var machines: Array[Machine] = []
+var adversaire: Perso
+var para: Parachute
+var avion: Node3D
+var t_saut := -1.0
 
 func construit(n: String) -> void:
 	nom = n
 	sang = Sang.new(); add_child(sang)
 	objets = Node3D.new(); add_child(objets)
-	if n == "entrepot": entrepot()
-	else: immeuble()
+	match n:
+		"entrepot": entrepot()
+		"immeuble": immeuble()
+		"combat": combat()
+		"crash": crash()
+		"parachute": saut()
 	qualite()
 	Reglages.change.connect(qualite)
-	Sons.ambiance_de("entrepot" if n == "entrepot" else "vent")
+	Sons.ambiance_de({"entrepot": "entrepot", "parachute": "avion"}.get(n, "vent"))
 
 func qualite() -> void:
 	var q: int = Reglages.qualite
 	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q == 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	soleil.directional_shadow_max_distance = [28.0, 60.0, 90.0][q]
+	soleil.directional_shadow_max_distance = [28.0, 60.0, 90.0][q] * (1.0 if nom != "parachute" else 0.6)
 	env.ssao_enabled = q >= 1
 	env.ssil_enabled = q >= 2
 	env.glow_enabled = q >= 1
@@ -88,9 +97,13 @@ func decor(n: String) -> void:
 			var r := corps_fixe(mat, 16)
 			var d := b - a
 			bloc(r, (a + b) * 0.5 - Vector3(-d.y, d.x, 0).normalized() * 0.1, Vector3(d.length(), 0.2, k.w), Vector3(0, 0, atan2(d.y, d.x)))
+			# garde-corps de chaque cote : on ne passe plus au travers
+			if n == "entrepot":
+				var g := corps_fixe(mat, 1)
+				for c in [-1.0, 1.0]: bloc(g, (a + b) * 0.5 + Vector3(0.28, 0.6, c * (k.w * 0.5 + 0.03)), Vector3(d.length() - 0.7, 0.85, 0.05), Vector3(0, 0, atan2(d.y, d.x)))
 			continue
 		var cle := mat + ("_m" if k.has("marche") else "")
-		if not corps.has(cle): corps[cle] = corps_fixe(mat)
+		if not corps.has(cle): corps[cle] = corps_fixe(mat, 32 if k.has("marche") else 1)
 		bloc(corps[cle], Vector3(k.c[0], k.c[1], k.c[2]), Vector3(k.s[0], k.s[1], k.s[2]), Vector3(k.get("rx", 0.0), k.get("ry", 0.0), 0))
 
 func pose(t: String, x: float, z: float, y := 0.0, ry := 0.0, fixe := false, couche := Vector3.ZERO) -> Objet:
@@ -161,6 +174,177 @@ func entrepot() -> void:
 	for m in objets.get_children():
 		if m.type == "vitre": m.position.y = 1.19
 
+func machine(genre: String, nm: String, x: float, z: float, ry: float, r: float, y := 0.0) -> Machine:
+	var m := Machine.new(); m.genre = genre; m.nom = nm; m.rayon = r; m.monde = self
+	add_child(m); m.position = Vector3(x, y, z); m.rotation.y = deg_to_rad(ry)
+	machines.append(m)
+	return m
+
+func ajoute_adversaire(mode: int, ou: Vector3, cap := PI) -> void:
+	if adversaire: adversaire.queue_free(); adversaire = null
+	if mode < 0: return
+	var q := Perso.new()
+	q.qui = "ouvrier" if randf() < 0.5 else "sportive"
+	q.joueur = false; q.sang = sang
+	add_child(q)
+	q.revivre(ou, cap)
+	var i := IA.new(); i.p = q; i.mode = mode; i.base = ou
+	q.vivant_ia = i
+	adversaire = q
+	if mode == 2:
+		var a := pose("pistolet", ou.x, ou.z, ou.y + 1.0); a.sleeping = false
+		q.combat.prend_objet(a)
+
+func combat() -> void:
+	depart = Vector3(0, 1.03, -4.6); cap_depart = PI * 0.0
+	lumiere(Vector3(-38, 118, 0), 3.2, Color(1.0, 0.9, 0.78))
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.8; env.ambient_light_sky_contribution = 1.0; env.tonemap_exposure = 1.05
+	decor("combat")
+	var im: Node = load("res://assets/lieux/immeuble.glb").instantiate()
+	var kit := {"rdc": surface(im, "rdc").mesh, "etage": surface(im, "etage").mesh, "corniche": surface(im, "corniche").mesh}
+	im.free()
+	var pres: bool = Reglages.qualite >= 1
+	for v in [[-19.6, -3.0, PI / 2, 4, Color(0.85, 0.82, 0.8)], [19.6, -3.0, -PI / 2, 5, Color(1, 1, 1)], [0.0, -29.0, 0.0, 5, Color(0.8, 0.86, 0.9)], [-19.6, 21.5, PI / 2, 5, Color(1.0, 0.95, 0.85)], [19.6, 21.5, -PI / 2, 4, Color(0.75, 0.72, 0.7)], [0.0, 41.0, PI, 6, Color(0.95, 0.85, 0.8)]]:
+		tour(kit, Transform3D(Basis(Vector3.UP, v[2]), Vector3(v[0], 0, v[1])), v[3], v[4], false, pres)
+	for x in [-4.0, 4.0]:
+		for z in [-7.0, 1.0]:
+			var l := SpotLight3D.new(); l.position = Vector3(x * 1.36, 5.2, -3.0 + (z + 3.0) * 1.36); add_child(l); l.look_at(Vector3(0, 1, -3))
+			l.spot_range = 11; l.spot_angle = 48; l.light_energy = 5.0; l.light_color = Color(1, 0.95, 0.85); l.add_to_group("lampes")
+	for q in [["chaise", -5.6, -0.6, 70], ["chaise", -6.0, -2.2, 100], ["chaise_plastique", 5.4, -1.2, -80], ["chaise_plastique", 5.8, -3.0, -110], ["tabouret", 4.3, 1.8, 0], ["table", -4.6, 7.5, 10], ["bouteille", -4.2, 7.4, 0], ["bouteille", -4.7, 7.6, 40], ["bouteille", -5.1, 7.35, 80],
+			["batte", -3.6, 7.6, 0], ["pistolet", -4.9, 7.7, 0], ["baril", 8.6, 4.0, 0], ["baril", 8.9, 5.0, 40], ["tonneau", -8.6, 2.0, 0], ["sac_poubelle", 7.6, 9.0, 20], ["sac_poubelle", 7.0, 9.6, 100], ["poubelle", -7.9, 5.4, 30], ["caisse", 7.6, 0.4, 20], ["grande_caisse", 8.4, -4.5, 80], ["carton", 7.4, 6.4, 5], ["carton", 7.5, 6.5, 30], ["table_pique_nique", 3.4, 9.4, 80], ["masse", 5.0, 7.0, 0], ["extincteur", -9.4, -6.5, 90], ["nain", -9.6, 0.0, 90]]:
+		var h := 0.0
+		if q[0] in ["bouteille", "pistolet"] or q[0] == "batte": h = 0.56
+		if q[0] == "carton" and q[3] == 30: h = 0.35
+		var o := pose(q[0], q[1], q[2], h, q[3], false, Vector3(90, 0, 0) if q[0] in ["batte", "masse", "pistolet"] else Vector3.ZERO)
+		if q[0] == "pistolet": o.rotation = Vector3(PI / 2, 0.6, 0); o.position.y = 0.575
+		if q[0] == "batte": o.position.y = 0.6
+		if q[0] == "masse": o.position.y = 0.1
+	ajoute_adversaire(1, Vector3(0, 1.03, -1.2), PI)
+
+func crash() -> void:
+	depart = Vector3(-6, 0.03, 4); cap_depart = PI * 0.75
+	lumiere(Vector3(-48, -35, 0), 3.8, Color(1.0, 0.95, 0.87))
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.75; env.ambient_light_sky_contribution = 1.0; env.tonemap_exposure = 0.95
+	env.fog_enabled = true; env.fog_light_color = Color(0.68, 0.76, 0.86); env.fog_density = 0.003; env.fog_sky_affect = 0.0
+	decor("crash")
+	var pre := MeshInstance3D.new(); var pm2 := PlaneMesh.new(); pm2.size = Vector2(3000, 3000); pre.mesh = pm2; pre.position.y = -0.12
+	var mh: StandardMaterial3D = Matieres.de("herbe").duplicate(); mh.uv1_scale = Vector3(100, 100, 1); pre.material_override = mh; add_child(pre)
+	var cb := corps_fixe("herbe"); bloc(cb, Vector3(0, -1.1, 0), Vector3(3000, 2, 3000))
+	for i in 34:
+		var ang := i * TAU / 34.0
+		pose("barriere_beton", cos(ang) * 74.0, sin(ang) * 58.0, 0, -rad_to_deg(ang) + 90, true)
+	var c := pose("canon", -8, 0, 0, 90, true); c.position.y = Objet.info("canon").taille[1] * 0.5
+	machine("canon", "Canon", -8, 0, 90, 3.2)
+	var cat := machine("catapulte", "Catapulte", -24, 14, 90, 3.4)
+	var b := Node3D.new(); cat.add_child(b); b.position = Vector3(0, 1.55, -0.4); cat.bras = b
+	for q in [[Vector3(0, 0, -1.4), Vector3(0.22, 0.16, 4.6), "bois_fonce"], [Vector3(0, 0.02, -3.4), Vector3(1.1, 0.08, 1.0), "plancher"], [Vector3(0, 0, 0.0), Vector3(1.5, 0.14, 0.14), "acier"], [Vector3(0, -0.2, 0.8), Vector3(0.7, 0.7, 0.6), "beton_clair"]]: b.add_child(cube(q[0], q[1], q[2]))
+	var mar := machine("marteau", "", 24, 16, 90, 0.0)
+	var piv := AnimatableBody3D.new(); piv.sync_to_physics = false; piv.collision_layer = 1; piv.collision_mask = 0; piv.set_meta("matiere", "metal")
+	mar.add_child(piv); piv.position.y = 6.3; mar.bras = piv
+	piv.add_child(cube(Vector3(0, -2.2, 0), Vector3(0.16, 4.4, 0.16), "acier"))
+	var tete := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.75; cy.bottom_radius = 0.75; cy.height = 1.9; tete.mesh = cy; tete.material_override = Matieres.de("acier_jaune"); tete.rotation.x = PI / 2; tete.position.y = -4.7; piv.add_child(tete)
+	var cs := CollisionShape3D.new(); var cs2 := CylinderShape3D.new(); cs2.radius = 0.75; cs2.height = 1.9; cs.shape = cs2; cs.rotation.x = PI / 2; cs.position.y = -4.7; piv.add_child(cs)
+	for q in [[0, -24, 2.4], [9, -24, 1.7], [-9, -24, 1.7]]: machine("trampoline", "", q[0], q[1], 0, q[2], 0.82)
+	machine("voiture", "Se faire percuter", 14, -8, 90, 2.4)
+	var plot := cube(Vector3(14, 0.01, -8), Vector3(3, 0.02, 3), "peinture_jaune"); add_child(plot)
+	# mur de cartons, tonneaux et vitres devant le mur d'essai
+	for i in 7:
+		for j in 4: pose("carton" if (i + j) % 3 else "caisse_plastique", 41.0 + randf_range(-0.05, 0.05), -2.4 + i * 0.62, j * 0.345, 90)
+	for i in 5: pose("tonneau", 38.0 + (i % 2) * 0.8, 3.0 + i * 0.85)
+	for i in 3: var v := pose("vitre", 34.0, -4.0 + i * 1.6, 0, 90, true); v.position.y = 1.12
+	for q in [["canape", 6, 7, 200], ["fauteuil_roulant", -34, -12, 90], ["baril", 26, -6, 0], ["baril", 27, -6.5, 0], ["pneu", 20, 6, 0], ["ballon", -3, 7, 0], ["canard", -2, 8, 30], ["table_pique_nique", 10, 10, 0], ["buste", 10, 3, 0], ["bibliotheque", 44.3, 6.0, 90], ["horloge", 44.4, 4.4, 90], ["nain", 12, 3, 0], ["batte", 2, 6, 0], ["pistolet", 3, 6.4, 0]]:
+		var o := pose(q[0], q[1], q[2], 0, q[3], false, Vector3(90, 0, 0) if q[0] == "batte" else Vector3.ZERO)
+		if q[0] == "batte": o.position.y = 0.06
+		if q[0] == "pistolet": o.position.y = 0.08
+	pose("fauteuil_roulant", -30.5, -17.5, 8.0, -90)
+
+func cube(c: Vector3, t: Vector3, m: String) -> MeshInstance3D:
+	var x := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = t; x.mesh = b; x.position = c; x.material_override = Matieres.de(m)
+	return x
+
+func saut() -> void:
+	var H := 1100.0
+	depart = Vector3(0, H + 0.02, -5.5); cap_depart = 0.0
+	lumiere(Vector3(-44, 40, 0), 3.6, Color(1.0, 0.95, 0.88))
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.8; env.ambient_light_sky_contribution = 1.0; env.tonemap_exposure = 0.95
+	env.fog_enabled = true; env.fog_light_color = Color(0.66, 0.76, 0.88); env.fog_density = 0.00022; env.fog_sky_affect = 0.15; env.fog_aerial_perspective = 0.6
+	# terrain de 2,4 km
+	var N := 193; var T := 7200.0; var pas := T / (N - 1)
+	var br := FastNoiseLite.new(); br.seed = 11; br.frequency = 0.0016; br.fractal_octaves = 4
+	var haut := func(x: float, z: float) -> float:
+		var d := Vector2(x, z).length()
+		return (br.get_noise_2d(x, z) * 95.0 + absf(br.get_noise_2d(x * 0.5 + 900, z * 0.5)) * 120.0) * smoothstep(110.0, 620.0, d) * (1.0 + smoothstep(1200.0, 3400.0, d) * 1.6)
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hs := PackedFloat32Array()
+	for j in N:
+		for i in N:
+			var x := -T / 2 + i * pas; var z := -T / 2 + j * pas; var y: float = haut.call(x, z)
+			hs.append(y / pas)
+			st.set_uv(Vector2(x, z)); st.set_normal(Vector3(haut.call(x - 6, z) - haut.call(x + 6, z), 12.0, haut.call(x, z - 6) - haut.call(x, z + 6)).normalized()); st.add_vertex(Vector3(x, y, z))
+	for j in N - 1:
+		for i in N - 1:
+			var a := j * N + i
+			for q in [a, a + 1, a + N, a + 1, a + N + 1, a + N]: st.add_index(q)
+	st.generate_tangents()
+	var sol := MeshInstance3D.new(); sol.mesh = st.commit(); sol.material_override = Matieres.de("herbe"); add_child(sol)
+	var cs := corps_fixe("herbe"); var c := CollisionShape3D.new(); var hm := HeightMapShape3D.new(); hm.map_width = N; hm.map_depth = N; hm.map_data = hs; c.shape = hm; c.scale = Vector3.ONE * pas; cs.add_child(c)
+	var loin := MeshInstance3D.new(); var pl := PlaneMesh.new(); pl.size = Vector2(60000, 60000); loin.mesh = pl; loin.position.y = -6.0
+	var ml := StandardMaterial3D.new(); ml.albedo_color = Color(0.27, 0.31, 0.12); ml.roughness = 1.0; loin.material_override = ml; loin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(loin)
+	# foret
+	var arbre := SurfaceTool.new(); arbre.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 4:
+		var co := CylinderMesh.new(); co.top_radius = 0.05; co.bottom_radius = 2.3 - k * 0.45; co.height = 3.2; co.radial_segments = 9; co.rings = 1; co.cap_top = false
+		arbre.append_from(co, 0, Transform3D(Basis(Vector3.UP, k * 0.7), Vector3(0, 3.0 + k * 1.9, 0)))
+	var me := arbre.commit(); var mv := StandardMaterial3D.new(); mv.albedo_texture = Matieres.tex("leafy_grass", "diff"); mv.albedo_color = Color(0.5, 0.62, 0.42); mv.roughness = 1.0; mv.uv1_scale = Vector3(4, 3, 1); me.surface_set_material(0, mv)
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = me; mm.use_colors = false
+	var al := RandomNumberGenerator.new(); al.seed = 5; var L: Array[Transform3D] = []
+	while L.size() < (900 if Reglages.mobile else 3200):
+		var x := al.randf_range(-1300, 1300); var z := al.randf_range(-1300, 1300)
+		if Vector2(x, z).length() < 90 or br.get_noise_2d(x * 3.0, z * 3.0) < 0.02: continue
+		var e := al.randf_range(0.7, 1.5); L.append(Transform3D(Basis(Vector3.UP, al.randf() * TAU).scaled(Vector3(e, e * al.randf_range(0.9, 1.25), e)), Vector3(x, haut.call(x, z) - 0.6, z)))
+	mm.instance_count = L.size()
+	for i in L.size(): mm.set_instance_transform(i, L[i])
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; add_child(mi)
+	# cible
+	for r in [[12.0, Color(0.9, 0.9, 0.88)], [9.0, Color(0.75, 0.15, 0.08)], [6.0, Color(0.9, 0.9, 0.88)], [3.0, Color(0.75, 0.15, 0.08)]]:
+		var d := MeshInstance3D.new(); var y := CylinderMesh.new(); y.top_radius = r[0]; y.bottom_radius = r[0]; y.height = 0.02; y.radial_segments = 48; d.mesh = y; d.position.y = 0.02 + (12.0 - r[0]) * 0.004
+		var m := StandardMaterial3D.new(); m.albedo_color = r[1]; m.roughness = 0.95; d.material_override = m; d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(d)
+	for q in [["table_pique_nique", 16, 4, 20], ["chaise_plastique", 18, 6, 200], ["chaise_plastique", 15, 7, 150], ["voiture", 24, -3, 60], ["tonneau", 13, 9, 0], ["canape", -15, 6, 120]]: pose(q[0], q[1], q[2], 0.02, q[3])
+	# avion
+	var la := OmniLight3D.new(); la.light_energy = 1.6; la.omni_range = 7.0; la.light_color = Color(1.0, 0.9, 0.75); la.position = Vector3(0, H + 2.3, -4.5); add_child(la)
+	var lb: OmniLight3D = la.duplicate(); lb.position.z = 0.5; add_child(lb)
+	avion = Node3D.new(); add_child(avion); avion.position.y = H
+	decor("avion")
+	for x in get_children():
+		if x is StaticBody3D and x != cs and x.get_meta("matiere", "") in ["metal"]: x.reparent(avion, false)
+	var der := get_child(get_child_count() - 1)
+	for x in get_children():
+		if String(x.name).begins_with("avion") and x is Node3D and x != avion: x.reparent(avion, false)
+
+func _physics_process(dt: float) -> void:
+	if nom != "parachute" or not avion: return
+	var p: Perso = null
+	for q in get_tree().get_nodes_in_group("persos"): if q.joueur: p = q
+	if not p: return
+	p.vent = Vector3(1.5, 0, 0.8)
+	if t_saut < 0.0:
+		if p.etat == Perso.E.CHUTE and p.centre().y < avion.position.y - 1.6:
+			t_saut = 0.0
+			para = Parachute.new(); para.p = p; para.lacet = p.cap
+			p.pilote = para
+			p.etat_change.emit()
+			Sons.ambiance_de("air")
+	else:
+		t_saut += dt
+		avion.position += Vector3(0, minf(t_saut, 6.0) * 0.6, -minf(t_saut * 14.0, 60.0)) * dt
+
+func reprend_saut() -> void:
+	if para: para.nettoie(); para = null
+	if avion: avion.position = Vector3(0, 1100, 0); avion.force_update_transform()
+	t_saut = -1.0
+	Sons.ambiance_de("avion")
+
 func surface(im: Node, n: String) -> MeshInstance3D:
 	for m: MeshInstance3D in im.find_children("*", "MeshInstance3D", true, false):
 		if String(m.name).begins_with(n): return m
@@ -226,7 +410,9 @@ func tour(kit: Dictionary, t: Transform3D, etages: int, teinte: Color, detail: b
 	var h := 3.7 + 3.2 * etages
 	if not detail:
 		var c := corps_fixe("beton"); c.transform = t
-		bloc(c, Vector3(0, h * 0.5, 0), Vector3(24, h, 15))
+		var haut := h + (0.55 if vrai else 0.35)
+		bloc(c, Vector3(0, haut * 0.5, 0), Vector3(24.1, haut, 15.1))
+		if vrai: bloc(c, Vector3(0, h + 0.35, 0), Vector3(24.5, 0.8, 15.5))
 	if not vrai:
 		# loin : quatre murs avec la photo de la facade
 		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)

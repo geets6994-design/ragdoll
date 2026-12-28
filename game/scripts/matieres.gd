@@ -4,9 +4,11 @@ static var c := {}
 const T := {"sol_entrepot": ["concrete_floor_worn_001", 3.0], "brique": ["brick_wall_001", 2.2], "tole": ["box_profile_metal_sheet", 2.0],
 	"tole_toit": ["box_profile_metal_sheet", 2.0], "rideau": ["box_profile_metal_sheet", 1.4], "beton_clair": ["concrete_wall_007", 2.5],
 	"plancher": ["wood_planks", 2.0], "tole_larmee": ["metal_plate", 1.0], "asphalte": ["asphalt_02", 4.0], "trottoir": ["concrete_pavement", 2.4],
-	"gravier": ["gravel_concrete", 2.5], "zinc": ["rusty_metal_02", 2.5], "crepi": ["painted_plaster_wall", 2.5], "terre_cuite": ["plastered_wall_04", 1.0]}
+	"gravier": ["gravel_concrete", 2.5], "zinc": ["rusty_metal_02", 2.5], "crepi": ["painted_plaster_wall", 2.5], "terre_cuite": ["plastered_wall_04", 1.0], "bois_fonce": ["wood_planks", 1.6], "tapis": ["quatrefoil_jacquard_fabric", 0.8], "herbe": ["aerial_grass_rock", 30.0]}
 const U := {"acier": [Color(0.13, 0.15, 0.17), 0.5, 0.7], "acier_jaune": [Color(0.72, 0.48, 0.05), 0.45, 0.2], "peinture_jaune": [Color(0.66, 0.47, 0.08), 0.75, 0.0],
 	"peinture_blanche": [Color(0.72, 0.72, 0.7), 0.8, 0.0], "porte": [Color(0.16, 0.22, 0.2), 0.45, 0.3], "toile": [Color(0.32, 0.07, 0.06), 0.95, 0.0],
+	"jupe": [Color(0.05, 0.07, 0.16), 0.9, 0.0], "coin_rouge": [Color(0.5, 0.03, 0.03), 0.45, 0.0], "coin_bleu": [Color(0.03, 0.08, 0.42), 0.45, 0.0], "corde_r": [Color(0.6, 0.05, 0.04), 0.7, 0.0], "corde_b": [Color(0.78, 0.78, 0.76), 0.7, 0.0],
+	"benne": [Color(0.05, 0.16, 0.12), 0.55, 0.3], "benne_c": [Color(0.02, 0.02, 0.02), 0.6, 0.0], "noir": [Color(0.03, 0.03, 0.03), 0.8, 0.0], "toile_noire": [Color(0.02, 0.02, 0.022), 0.75, 0.0], "avion_ext": [Color(0.62, 0.65, 0.68), 0.35, 0.55], "avion_int": [Color(0.3, 0.33, 0.3), 0.6, 0.3], "sac": [Color(0.08, 0.1, 0.08), 0.85, 0.0], "sac2": [Color(0.55, 0.16, 0.06), 0.8, 0.0],
 	"fer": [Color(0.035, 0.035, 0.04), 0.42, 0.8]}
 
 static func tex(n: String, s: String) -> Texture2D:
@@ -29,6 +31,16 @@ static func verre() -> StandardMaterial3D:
 static func de(n: String) -> Material:
 	if n == "verre_toit": return verre()
 	if c.has(n): return c[n]
+	if n == "grillage":
+		var g := StandardMaterial3D.new()
+		var im := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64: for x in 64:
+			var q := minf(absf(fposmod(x + y, 32.0) - 16.0), absf(fposmod(x - y + 64, 32.0) - 16.0))
+			im.set_pixel(x, y, Color(0.62, 0.64, 0.65, 1.0 if q < 1.6 else 0.0))
+		im.generate_mipmaps()
+		g.albedo_texture = ImageTexture.create_from_image(im); g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; g.alpha_scissor_threshold = 0.35
+		g.uv1_scale = Vector3(8, 8, 8); g.cull_mode = BaseMaterial3D.CULL_DISABLED; g.metallic = 0.6; g.roughness = 0.5
+		c[n] = g; return g
 	var m := StandardMaterial3D.new()
 	if T.has(n):
 		var t: String = T[n][0]
@@ -50,6 +62,7 @@ static func de(n: String) -> Material:
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		if n == "rideau": m.albedo_color = Color(0.42, 0.55, 0.62)
 		if n == "tole_toit": m.albedo_color = Color(0.7, 0.72, 0.74)
+		if n == "herbe": m.albedo_color = Color(0.72, 0.92, 0.55)
 		if n == "zinc": m.albedo_color = Color(0.62, 0.66, 0.7)
 		if n in ["tole", "tole_toit"]: m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	else:

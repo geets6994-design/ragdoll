@@ -9,18 +9,32 @@ Un corps, la gravité, et de quoi tomber. Jeu de physique 3D pour Steam Deck et 
 
 Steam Deck, en mode Bureau : clic droit sur le fichier → Propriétés → Permissions → « Est exécutable », puis clic droit → « Ajouter à Steam ». La manette marche quand le jeu est lancé depuis Steam.
 
+## Maps
+
+- **Entrepôt** : meubles, escalier, mezzanine, vitre
+- **Immeuble** : le toit, à 33 mètres
+- **Combat** : un ring dans une cour, avec un adversaire
+- **Parachute** : saut d'un avion à 1 100 mètres. Ouvert trop bas ou en vrille, il ne te sauve pas
+- **Crash-test** : canon, catapulte, marteau, trampolines, voiture
+
 ## Commandes
 
 | Action | Steam Deck | Clavier |
 |---|---|---|
-| Marcher / caméra | Sticks | ZQSD / souris (clic gauche) |
+| Marcher / caméra | Sticks | ZQSD / souris |
 | Courir | R2 | Maj |
 | Tomber | X | F |
 | Trébucher | Y | G |
-| Se relever | A | Espace |
-| Ralenti | L1 | R |
+| Se relever, utiliser, ouvrir le parachute | A | Espace |
+| Poings, tirer | R1 | Clic gauche |
+| Pied | B | A |
+| Attraper, lancer | R3 | E |
+| Viser | L2 | Clic droit |
+| Ralenti (choisir la zone à frapper) | L1 | R |
+| Menu d'objets | Croix haut | Tab |
+| Soigner | Croix bas | H |
 | Retour au départ | Select | Retour arrière |
-| Menu | Start | Échap |
+| Menu (adversaire, réglages) | Start | Échap |
 
 ## Contenu
 

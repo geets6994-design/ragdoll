@@ -17,7 +17,13 @@ P={
 'poubelle':('metal_trash_can','rust|lid',1,8,3000,'metal',0),'diable':('hand_truck',None,1,13,3500,'metal',0),
 'sac_poubelle':('trashbag',None,1.15,6,2500,'carton',0),'caisse_outils':('metal_tool_chest',None,1,30,3000,'metal',0),
 'lampe':('hanging_industrial_lamp',None,1,5,3000,'metal',0),'borne':('fire_hydrant',None,1,300,3500,'metal',0),
-'voiture':('covered_car',None,1.12,1200,12600,'voiture',0)}
+'voiture':('covered_car',None,1.12,1200,12600,'voiture',0),
+'batte':('baseball_bat',None,1,1.0,1500,'bois',0),'bouteille':('wine_bottles_01','alsace|burgundy|champagne',1,.9,1500,'verre',12),'pistolet':('service_pistol','_b$|magazine|bullet$',1.05,.95,5000,'metal',0),
+'extincteur':('korean_fire_extinguisher_01',None,1,7,2500,'metal',0),'masse':('sledgehammer_01',None,1,5,2000,'metal',0),'tonneau':('wooden_barrels_01','piece|barrel02',1,22,3000,'bois',13),
+'table_pique_nique':('wooden_picnic_table',None,.8,38,3000,'bois',14),'tabouret':('metal_stool_01',None,1,4,2000,'metal',0),'horloge':('vintage_grandfather_clock_01','^(?!.*).*$',1,35,3500,'bois',14),
+'caisse_plastique':('plastic_crate_01',None,1,1.8,2200,'plastique',0),'nain':('garden_gnome',None,1,5,2500,'ceramique',13),'ballon':('football','deflated',1,.45,1900,'caoutchouc',0),
+'bibliotheque':('wooden_bookshelf_worn',None,1,40,3000,'bois',14),'buste':('marble_bust_01',None,1,16,3000,'ceramique',13),'fauteuil_roulant':('wheelchair_01',None,1,14,5000,'metal',0),
+'canon':('cannon_01','ball|pusher|Ico',2.1,900,6000,'metal',0),'canard':('rubber_duck_toy',None,1.6,.4,1500,'caoutchouc',0)}
 only=sys.argv[1:]
 J=json.load(open(OUT+'objets.json')) if only and os.path.exists(OUT+'objets.json') else {}
 import re

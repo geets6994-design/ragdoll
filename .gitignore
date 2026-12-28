@@ -13,7 +13,8 @@ game/assets/lieux/*.jpg
 game/assets/lieux/*.jpg.import
 game/assets/lieux/*.png
 game/assets/lieux/*.png.import
-blender/perso.blend
+blender/*.blend
 blender/__pycache__/
 *.keystore
 build/
+blender/*.blend1
